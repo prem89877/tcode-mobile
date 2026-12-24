@@ -21,6 +21,7 @@ import 'package:pocket_code/features/explorer/presentation/conflict_dialog.dart'
 import 'package:pocket_code/features/explorer/presentation/delete_dialog.dart';
 import 'package:pocket_code/features/explorer/presentation/progress_dialog.dart';
 import 'package:pocket_code/features/explorer/presentation/properties_dialog.dart';
+import 'package:pocket_code/features/explorer/presentation/zip_import_flow.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
 import 'package:pocket_code/services/archive/zip_service.dart';
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
@@ -243,79 +244,64 @@ class ExplorerActions {
     }
   }
 
-  /// Picks a `.zip` and extracts it into [item].
-  Future<void> importZip(ClipboardItem item) async {
-    final LiveRoot? root = ref.read(workspaceProvider)?.rootAt(item.rootIndex);
-    if (root == null) {
-      return;
-    }
-    // `pickFile` + `readAsBytes` rather than the `withData` parameter, which
-    // v12 deprecates.
-    final PlatformFile? picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: <String>['zip'],
-      dialogTitle: 'Choose a ZIP to extract',
-    );
-    if (picked == null) {
-      return;
-    }
-    final Uint8List bytes = await picked.readAsBytes();
+  /// Picks a `.zip` and imports it into [item], keeping its folders.
+  Future<void> importZip(ClipboardItem item) =>
+      _importZipInto(item.rootIndex, item.node.id, item.node.name);
 
-    try {
-      final int written = await const ZipService().import(
-        provider: root.provider,
-        folderId: item.node.id,
-        bytes: bytes,
-      );
-      await _tree.refreshFolder(item.rootIndex, item.node.id);
-      _toast(written == 1 ? 'Extracted 1 file' : 'Extracted $written files');
-    } on AlreadyExistsFailure catch (failure) {
-      // Overwriting is not undoable, so it is asked for rather than assumed.
-      if (!context.mounted) {
-        return;
-      }
-      final bool replace = await _confirmOverwrite(failure.path ?? 'a file');
-      if (!replace) {
-        return;
-      }
-      final int written = await const ZipService().import(
-        provider: root.provider,
-        folderId: item.node.id,
-        bytes: bytes,
-        overwrite: true,
-      );
-      await _tree.refreshFolder(item.rootIndex, item.node.id);
-      _toast('Extracted $written files, replacing existing ones');
-    } on AppFailure catch (failure) {
-      _toast('${failure.message}. ${failure.hint}');
+  /// The same, for the top of a workspace root.
+  Future<void> importZipIntoRoot(int rootIndex) async {
+    final LiveRoot? root = ref.read(workspaceProvider)?.rootAt(rootIndex);
+    if (root != null) {
+      await _importZipInto(rootIndex, root.root.rootId, root.root.name);
     }
   }
 
-  Future<bool> _confirmOverwrite(String example) async {
-    if (!context.mounted) {
-      return false;
+  Future<void> _importZipInto(
+    int rootIndex,
+    String folderId,
+    String folderName,
+  ) async {
+    final LiveRoot? root = ref.read(workspaceProvider)?.rootAt(rootIndex);
+    if (root == null) {
+      return;
     }
-    return await showDialog<bool>(
-          context: context,
-          builder: (BuildContext context) => AlertDialog(
-            title: const Text('Replace existing files?'),
-            content: Text(
-              'This archive contains "$example", which already exists here.\n\n'
-              'Replacing cannot be undone.',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Replace'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    // Read up front: the widget behind `ref` may be gone after an await.
+    final TreeController tree = _tree;
+    final Uint8List bytes;
+    try {
+      // `pickFile` + `readAsBytes` rather than the `withData` parameter, which
+      // v12 deprecates.
+      final PlatformFile? picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: <String>['zip'],
+        dialogTitle: 'Choose a ZIP to import',
+      );
+      if (picked == null) {
+        return;
+      }
+      if (await picked.length() > kMaxExtractedBytes) {
+        _toast('That ZIP is too large to import here.');
+        return;
+      }
+      bytes = await picked.readAsBytes();
+    } on Exception {
+      _toast('That file could not be read.');
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final bool changed = await runZipImport(
+      context,
+      provider: root.provider,
+      folderId: folderId,
+      folderName: folderName,
+      bytes: bytes,
+    );
+    if (changed) {
+      // Nested folders may be open, so one folder is not enough.
+      await tree.refresh();
+    }
   }
 
   Future<void> copyPath(ClipboardItem item) async {

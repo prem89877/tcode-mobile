@@ -89,6 +89,7 @@ AppFailure _mapError(PlatformException e, String? path) {
   return switch (e.code) {
     'permission' => PermissionDeniedFailure(path: path, cause: e),
     'not_found' => NotFoundFailure(path: path, cause: e),
+    'storage_full' => StorageFullFailure(path: path, cause: e),
     'busy' => const UnsupportedOperationFailure(
         what: 'A folder picker is already open.',
       ),

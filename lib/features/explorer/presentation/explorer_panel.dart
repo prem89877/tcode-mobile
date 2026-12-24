@@ -228,6 +228,8 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
         await _actions.paste(rootIndex, rootId);
       case ExplorerAction.refresh:
         await ref.read(treeProvider.notifier).refresh();
+      case ExplorerAction.importZip:
+        await _actions.importZipIntoRoot(rootIndex);
       // ignore: no_default_cases
       default:
         break;
@@ -366,6 +368,9 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
               onRefresh: () => ref.read(treeProvider.notifier).refresh(),
               onCollapseAll: ref.read(treeProvider.notifier).collapseAll,
               onCloseFolder: widget.onCloseFolder,
+              onImportZip: () => unawaited(
+                _actions.importZipIntoRoot(_selected?.rootIndex ?? 0),
+              ),
               // Through the registry, so this and the palette are one action.
               onExportProject: () => unawaited(
                 ref.read(commandRegistryProvider).run(_exportCommand),

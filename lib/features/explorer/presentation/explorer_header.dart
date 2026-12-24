@@ -7,7 +7,7 @@ import 'package:pocket_code/core/constants/sizes.dart';
 import 'package:pocket_code/core/theme/app_color_tokens.dart';
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
 
-enum _HeaderAction { collapseAll, refresh, exportProject, closeFolder }
+enum _HeaderAction { collapseAll, refresh, importZip, exportProject, closeFolder }
 
 class ExplorerHeader extends StatelessWidget {
   const ExplorerHeader({
@@ -18,6 +18,7 @@ class ExplorerHeader extends StatelessWidget {
     required this.onRefresh,
     required this.onCollapseAll,
     required this.onCloseFolder,
+    this.onImportZip,
     this.onExportProject,
     this.canExportProject,
     super.key,
@@ -34,6 +35,9 @@ class ExplorerHeader extends StatelessWidget {
   /// because the workspace name is shown here, so this is where it is looked
   /// for. Both routes call the same handler, which prompts about unsaved work.
   final VoidCallback onCloseFolder;
+
+  /// Imports a ZIP into the top of the project.
+  final VoidCallback? onImportZip;
 
   final VoidCallback? onExportProject;
 
@@ -80,6 +84,7 @@ class ExplorerHeader extends StatelessWidget {
             onSelected: (_HeaderAction action) => switch (action) {
               _HeaderAction.collapseAll => onCollapseAll(),
               _HeaderAction.refresh => onRefresh(),
+              _HeaderAction.importZip => onImportZip?.call(),
               _HeaderAction.exportProject => onExportProject?.call(),
               _HeaderAction.closeFolder => onCloseFolder(),
             },
@@ -108,6 +113,21 @@ class ExplorerHeader extends StatelessWidget {
                 ),
               ),
               const PopupMenuDivider(),
+              PopupMenuItem<_HeaderAction>(
+                value: _HeaderAction.importZip,
+                height: AppSizes.minTouchTarget,
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.unarchive_outlined,
+                      size: 16,
+                      color: tokens.textSecondary,
+                    ),
+                    const SizedBox(width: 10),
+                    const Flexible(child: Text('Import ZIP')),
+                  ],
+                ),
+              ),
               PopupMenuItem<_HeaderAction>(
                 value: _HeaderAction.exportProject,
                 enabled: canExportProject?.call() ?? false,

@@ -229,6 +229,11 @@ abstract final class ExplorerMenus {
         ),
         _paste(enabled: canPaste),
         const ContextMenuEntry<ExplorerAction>(
+          value: ExplorerAction.importZip,
+          label: 'Import ZIP',
+          icon: Icons.unarchive_outlined,
+        ),
+        const ContextMenuEntry<ExplorerAction>(
           value: ExplorerAction.refresh,
           label: 'Refresh',
           icon: Icons.refresh,

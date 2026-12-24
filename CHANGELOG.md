@@ -10,6 +10,12 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Import ZIP**, in the explorer's More menu, the empty-space menu and a
+  folder's menu. The archive's folder structure is recreated, missing folders
+  included. Existing files are never replaced without asking (Replace, Keep
+  Both, Skip or Cancel, with "apply to all"), unsafe paths are rejected,
+  damaged archives change nothing, a failed or cancelled import is rolled back,
+  and a summary is shown at the end.
 - **Export Complete Project**, in the explorer's More menu and the command
   palette: the whole project folder as one ZIP. On Android you choose the
   folder and file name in the system save dialog; elsewhere it is shared like a
