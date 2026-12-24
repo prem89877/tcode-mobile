@@ -5,6 +5,8 @@
 /// lives in `FileOperations`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/app/providers.dart';
@@ -28,6 +30,8 @@ import 'package:pocket_code/features/workspace/application/workspace_controller.
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
 import 'package:pocket_code/services/git_host/repo_link_store.dart';
 import 'package:pocket_code/services/repo/repo_source.dart';
+
+const String _exportCommand = 'workspace.exportProject';
 
 class ExplorerPanel extends ConsumerStatefulWidget {
   const ExplorerPanel({
@@ -362,6 +366,13 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
               onRefresh: () => ref.read(treeProvider.notifier).refresh(),
               onCollapseAll: ref.read(treeProvider.notifier).collapseAll,
               onCloseFolder: widget.onCloseFolder,
+              // Through the registry, so this and the palette are one action.
+              onExportProject: () => unawaited(
+                ref.read(commandRegistryProvider).run(_exportCommand),
+              ),
+              canExportProject: () =>
+                  ref.read(commandRegistryProvider)[_exportCommand]?.enabled ??
+                  false,
             ),
           if (clipboard.isNotEmpty)
             ClipboardChip(

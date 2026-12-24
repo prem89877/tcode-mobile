@@ -45,6 +45,7 @@ class ShellCommandHooks {
     required this.compareWithSaved,
     required this.showFileHistory,
     required this.proposeChanges,
+    required this.exportProject,
   });
 
   final Future<void> Function() openSettings;
@@ -74,6 +75,9 @@ class ShellCommandHooks {
 
   /// Opens the pull request screen for the active workspace root.
   final Future<void> Function() proposeChanges;
+
+  /// Zips the complete project root; needs a context for its dialogs.
+  final Future<void> Function() exportProject;
 }
 
 /// Builds the catalogue.
@@ -463,6 +467,21 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
     ),
 
     // --- Workspace --------------------------------------------------------
+    Command(
+      id: 'workspace.exportProject',
+      title: 'Export Complete Project',
+      description: 'The whole project folder as a ZIP, not just a subfolder',
+      category: CommandCategory.workspace,
+      icon: Icons.folder_zip_outlined,
+      // Every provider can list and read, so only a reachable root is needed.
+      isEnabled: () =>
+          ref
+              .read(workspaceProvider)
+              ?.roots
+              .any((LiveRoot r) => r.root.available) ??
+          false,
+      handler: hooks.exportProject,
+    ),
     Command(
       id: 'workspace.close',
       title: 'Close folder',

@@ -7,7 +7,7 @@ import 'package:pocket_code/core/constants/sizes.dart';
 import 'package:pocket_code/core/theme/app_color_tokens.dart';
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
 
-enum _HeaderAction { collapseAll, refresh, closeFolder }
+enum _HeaderAction { collapseAll, refresh, exportProject, closeFolder }
 
 class ExplorerHeader extends StatelessWidget {
   const ExplorerHeader({
@@ -18,6 +18,8 @@ class ExplorerHeader extends StatelessWidget {
     required this.onRefresh,
     required this.onCollapseAll,
     required this.onCloseFolder,
+    this.onExportProject,
+    this.canExportProject,
     super.key,
   });
 
@@ -32,6 +34,11 @@ class ExplorerHeader extends StatelessWidget {
   /// because the workspace name is shown here, so this is where it is looked
   /// for. Both routes call the same handler, which prompts about unsaved work.
   final VoidCallback onCloseFolder;
+
+  final VoidCallback? onExportProject;
+
+  /// Asked each time the menu opens. Null or false greys the item out.
+  final bool Function()? canExportProject;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +80,7 @@ class ExplorerHeader extends StatelessWidget {
             onSelected: (_HeaderAction action) => switch (action) {
               _HeaderAction.collapseAll => onCollapseAll(),
               _HeaderAction.refresh => onRefresh(),
+              _HeaderAction.exportProject => onExportProject?.call(),
               _HeaderAction.closeFolder => onCloseFolder(),
             },
             itemBuilder: (BuildContext context) =>
@@ -100,6 +108,22 @@ class ExplorerHeader extends StatelessWidget {
                 ),
               ),
               const PopupMenuDivider(),
+              PopupMenuItem<_HeaderAction>(
+                value: _HeaderAction.exportProject,
+                enabled: canExportProject?.call() ?? false,
+                height: AppSizes.minTouchTarget,
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.folder_zip_outlined,
+                      size: 16,
+                      color: tokens.textSecondary,
+                    ),
+                    const SizedBox(width: 10),
+                    const Flexible(child: Text('Export Complete Project')),
+                  ],
+                ),
+              ),
               PopupMenuItem<_HeaderAction>(
                 value: _HeaderAction.closeFolder,
                 height: AppSizes.minTouchTarget,

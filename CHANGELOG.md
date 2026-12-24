@@ -9,6 +9,12 @@ lines under its own version number.
 
 ## [Unreleased]
 
+### Added
+- **Export Complete Project**, in the explorer's More menu and the command
+  palette: the whole project folder as one ZIP, shared like a folder export.
+  Version history and downloaded caches (`.git`, `node_modules`, `.dart_tool`,
+  `.gradle`) are left out, and you are told when they are.
+
 ## [1.0.0] - 2026-09-24
 
 First public release.

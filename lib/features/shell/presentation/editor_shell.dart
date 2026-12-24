@@ -48,6 +48,7 @@ import 'package:pocket_code/features/tabs/application/tabs_state.dart';
 import 'package:pocket_code/features/tabs/presentation/tab_strip.dart';
 import 'package:pocket_code/features/workspace/application/session_controller.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
+import 'package:pocket_code/features/workspace/presentation/project_export_action.dart';
 import 'package:pocket_code/services/filesystem/file_system_provider.dart';
 import 'package:pocket_code/services/runner/html_bundler.dart';
 import 'package:pocket_code/services/runner/python_runtime.dart';
@@ -115,6 +116,7 @@ class _EditorShellState extends ConsumerState<EditorShell>
               compareWithSaved: openCompareWithSaved,
               showFileHistory: openFileHistory,
               proposeChanges: proposeWorkspaceChanges,
+              exportProject: () => runProjectExport(context, ref),
             ),
           ),
         );
