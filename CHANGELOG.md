@@ -15,6 +15,8 @@ lines under its own version number.
   folder and file name in the system save dialog; elsewhere it is shared like a
   folder export. Version history and downloaded caches (`.git`, `node_modules`,
   `.dart_tool`, `.gradle`) are left out, and you are told when they are.
+  Other hidden files are included. Progress is shown and can be cancelled, and
+  you are asked before a ZIP with unreadable items is saved.
 
 ## [1.0.0] - 2026-09-24
 

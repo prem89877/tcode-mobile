@@ -12,6 +12,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/archive/project_zip_writer.dart';
 
@@ -46,12 +47,16 @@ class ProjectZipFile implements ProjectZipArchive {
   Future<void> dispose() => _delete(File(filePath).parent);
 }
 
-AppFailure _writeFailure(int? osCode, [Object? cause]) => osCode == _noSpace
-    ? StorageFullFailure(cause: cause)
-    : UnknownFailure(
-        detail: 'The ZIP could not be written. Check free space and try again.',
-        cause: cause,
-      );
+/// Maps a failed write of the temporary archive to what the user is told.
+@visibleForTesting
+AppFailure projectZipWriteFailure(int? osCode, [Object? cause]) =>
+    osCode == _noSpace
+        ? StorageFullFailure(cause: cause)
+        : UnknownFailure(
+            detail:
+                'The ZIP could not be written. Check free space and try again.',
+            cause: cause,
+          );
 
 Future<void> _delete(Directory dir) async {
   try {
@@ -93,7 +98,7 @@ class _IsolateZipSink implements ProjectZipSink {
     try {
       dir = await base.createTemp(kProjectZipTempPrefix);
     } on FileSystemException catch (error) {
-      throw _writeFailure(error.osError?.errorCode, error);
+      throw projectZipWriteFailure(error.osError?.errorCode, error);
     }
     final ReceivePort port = ReceivePort();
     final StreamIterator<Object?> replies = StreamIterator<Object?>(port);
@@ -152,7 +157,7 @@ class _IsolateZipSink implements ProjectZipSink {
     // A list is the worker's own report; anything else is it dying.
     final Object? code =
         reply is List<Object?> && reply.first == 'fs' ? reply[1] : null;
-    throw _writeFailure(code as int?);
+    throw projectZipWriteFailure(code as int?);
   }
 
   @override
@@ -206,7 +211,7 @@ class _IsolateZipSink implements ProjectZipSink {
         await file.close();
       }
     } on FileSystemException catch (error) {
-      throw _writeFailure(error.osError?.errorCode, error);
+      throw projectZipWriteFailure(error.osError?.errorCode, error);
     }
   }
 

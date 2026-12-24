@@ -164,6 +164,7 @@ Widget tests work around it in `test/features/editor_integration_test.dart`
 | JSON formatter | `services/format/json_formatter.dart` |
 | Share and Open with | `services/share/` (conditional export, like the file system) |
 | ZIP import and export | `services/archive/zip_service.dart` |
+| Export Complete Project | `features/workspace/application/project_export*.dart`, `features/workspace/presentation/project_export_action.dart`, `services/archive/project_zip*.dart` |
 | What can run, and why not | `services/runner/run_target.dart` |
 | Inlining a page's siblings | `services/runner/html_bundler.dart` |
 | Run pane, JS harness, console | `features/runner/presentation/run_pane.dart` |
