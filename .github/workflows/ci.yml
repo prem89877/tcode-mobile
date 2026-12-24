@@ -34,14 +34,15 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.4'
+          # The version the project was made with (.metadata, pubspec.lock).
+          # Newer releases require a newer Android Gradle Plugin.
+          flutter-version: '3.47.3'
           cache: true
 
       - name: Get dependencies
         run: flutter pub get
 
-      # Errors and warnings fail the job. Infos are printed but do not: this SDK
-      # is newer than the code and reports material deprecations.
+      # Errors and warnings fail the job. Infos are printed but do not.
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
