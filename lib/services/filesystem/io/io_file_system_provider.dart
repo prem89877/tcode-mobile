@@ -20,9 +20,10 @@ import 'package:pocket_code/data/models/text_format.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/filesystem/file_system_provider.dart';
 import 'package:pocket_code/services/filesystem/io/io_bulk_worker.dart';
+import 'package:pocket_code/services/filesystem/link_probe.dart';
 import 'package:pocket_code/services/filesystem/text_codec.dart';
 
-class IoFileSystemProvider implements FileSystemProvider {
+class IoFileSystemProvider implements FileSystemProvider, LinkProbe {
   const IoFileSystemProvider();
 
   @override
@@ -73,6 +74,9 @@ class IoFileSystemProvider implements FileSystemProvider {
       }
     });
   }
+
+  @override
+  Future<bool> isLink(String id) => FileSystemEntity.isLink(id);
 
   @override
   Future<bool> exists(String id) async {
