@@ -11,27 +11,37 @@ import 'package:pocket_code/services/filesystem/cancellation.dart';
 /// Runs [action] behind a modal progress dialog and returns its result.
 ///
 /// Returns null only if the route was popped without a result, which the
-/// callers treat as a cancel.
+/// callers treat as a cancel. With [cancelOnDispose], the token is also
+/// cancelled if the dialog is torn down while [action] is still running.
 Future<T?> runWithProgress<T>(
   BuildContext context, {
   required String title,
   required Future<T> Function(ProgressCallback onProgress, CancellationToken token)
       action,
+  bool cancelOnDispose = false,
 }) {
   return showDialog<T>(
     context: context,
     barrierDismissible: false,
-    builder: (BuildContext context) =>
-        _ProgressDialog<T>(title: title, action: action),
+    builder: (BuildContext context) => _ProgressDialog<T>(
+      title: title,
+      action: action,
+      cancelOnDispose: cancelOnDispose,
+    ),
   );
 }
 
 class _ProgressDialog<T> extends StatefulWidget {
-  const _ProgressDialog({required this.title, required this.action});
+  const _ProgressDialog({
+    required this.title,
+    required this.action,
+    required this.cancelOnDispose,
+  });
 
   final String title;
   final Future<T> Function(ProgressCallback onProgress, CancellationToken token)
       action;
+  final bool cancelOnDispose;
 
   @override
   State<_ProgressDialog<T>> createState() => _ProgressDialogState<T>();
@@ -41,6 +51,7 @@ class _ProgressDialogState<T> extends State<_ProgressDialog<T>> {
   final CancellationToken _token = CancellationToken();
   final ValueNotifier<FileOperationProgress?> _progress =
       ValueNotifier<FileOperationProgress?>(null);
+  bool _done = false;
 
   @override
   void initState() {
@@ -50,9 +61,14 @@ class _ProgressDialogState<T> extends State<_ProgressDialog<T>> {
 
   Future<void> _run() async {
     final T result = await widget.action(
-      (FileOperationProgress progress) => _progress.value = progress,
+      (FileOperationProgress progress) {
+        if (mounted) {
+          _progress.value = progress;
+        }
+      },
       _token,
     );
+    _done = true;
     if (mounted) {
       Navigator.of(context).pop(result);
     }
@@ -60,8 +76,25 @@ class _ProgressDialogState<T> extends State<_ProgressDialog<T>> {
 
   @override
   void dispose() {
+    if (widget.cancelOnDispose && !_done) {
+      _token.cancel();
+    }
     _progress.dispose();
     super.dispose();
+  }
+
+  static String _describe(FileOperationProgress? progress) {
+    if (progress == null) {
+      return 'Preparing…';
+    }
+    final String? stage = progress.stage;
+    if (stage != null) {
+      final String? detail = progress.detail;
+      return detail == null ? stage : '$stage\n$detail';
+    }
+    return progress.total > 0
+        ? '${progress.completed} of ${progress.total}'
+        : 'Working…';
   }
 
   @override
@@ -87,11 +120,7 @@ class _ProgressDialogState<T> extends State<_ProgressDialog<T>> {
                 LinearProgressIndicator(value: progress?.fraction),
                 const SizedBox(height: 12),
                 Text(
-                  progress == null
-                      ? 'Preparing…'
-                      : progress.total > 0
-                          ? '${progress.completed} of ${progress.total}'
-                          : 'Working…',
+                  _describe(progress),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

@@ -1,8 +1,9 @@
 /// "Export Complete Project": a whole workspace root as one ZIP.
 ///
 /// Extends [ZipService]; the single-folder `export` and `import` are unchanged.
-/// Reads only through [FileSystemProvider] and returns bytes. Nothing is written
-/// into the project or to any destination, so saving stays with the platform.
+/// Reads only through [FileSystemProvider]. Nothing is written into the project
+/// or to any destination, so saving stays with the platform; natively the
+/// archive is built in a temporary file.
 ///
 /// * Entry paths are relative to the root. Dotfiles are included.
 /// * Empty folders are kept as directory entries.
@@ -10,6 +11,9 @@
 /// * Anything else that cannot be included is listed in
 ///   [ProjectZipResult.skipped]; exceeding a limit fails the whole export rather
 ///   than producing a partial archive.
+///
+/// Cancellation is checked between entries. A file that is already being read
+/// or compressed finishes first.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +26,9 @@ import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/filesystem/file_system_provider.dart';
 import 'package:pocket_code/services/filesystem/link_probe.dart';
 
+export 'package:pocket_code/services/archive/project_zip_writer.dart'
+    show ProjectZipArchive, ProjectZipBytes;
+
 /// Folders left out unless the caller says otherwise: version history (which can
 /// hold credentials) and downloaded or generated caches that tools rebuild.
 ///
@@ -33,6 +40,14 @@ const Set<String> kDefaultProjectZipExclusions = <String>{
   '.gradle',
 };
 
+const String kStageCompressing = 'Reading and compressing files';
+const String kStageFinishing = 'Finishing the ZIP';
+
+/// `12.3 MB`, for progress text.
+String formatProjectZipSize(int bytes) => bytes < 1024 * 1024
+    ? '${(bytes / 1024).ceil()} KB'
+    : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
 @immutable
 class ProjectZipOptions {
   const ProjectZipOptions({
@@ -40,6 +55,7 @@ class ProjectZipOptions {
     this.maxEntries = kMaxEntries,
     this.maxTotalBytes = kMaxExtractedBytes,
     this.maxDepth = 128,
+    this.tempDirectory,
   });
 
   /// Exact, case-sensitive folder names, matched at any depth. A *file* with
@@ -54,6 +70,9 @@ class ProjectZipOptions {
 
   /// Stops a provider whose folders contain themselves.
   final int maxDepth;
+
+  /// Where the temporary archive goes; the system's own folder when null.
+  final String? tempDirectory;
 }
 
 enum ProjectZipSkipReason {
@@ -78,16 +97,23 @@ class ProjectZipSkip {
 
 @immutable
 class ProjectZipResult {
-  const ProjectZipResult({
-    required this.bytes,
+  ProjectZipResult({
     required this.fileCount,
     required this.folderCount,
     required this.totalBytes,
     required this.excluded,
     required this.skipped,
-  });
+    Uint8List? bytes,
+    ProjectZipArchive? archive,
+  })  : assert((bytes == null) != (archive == null)),
+        archive = archive ?? ProjectZipBytes(bytes!);
 
-  final Uint8List bytes;
+  /// The finished ZIP. Dispose it once it has been delivered or dropped.
+  final ProjectZipArchive archive;
+
+  /// The whole ZIP in memory. Prefer [archive].
+  Uint8List get bytes => archive.readBytesSync();
+
   final int fileCount;
   final int folderCount;
 
@@ -106,8 +132,8 @@ class ProjectZipResult {
 extension ProjectZipExport on ZipService {
   /// Zips everything under [rootId].
   ///
-  /// Throws an [AppFailure] if the root cannot be listed, a limit is exceeded
-  /// or [token] is cancelled.
+  /// Throws an [AppFailure] if the root cannot be listed, a limit is exceeded,
+  /// the archive cannot be written or [token] is cancelled.
   Future<ProjectZipResult> exportProject({
     required FileSystemProvider provider,
     required String rootId,
@@ -116,7 +142,8 @@ extension ProjectZipExport on ZipService {
     CancellationToken? token,
   }) async {
     token?.throwIfCancelled();
-    final ProjectZipSink sink = await createProjectZipSink();
+    final ProjectZipSink sink =
+        await createProjectZipSink(tempDirectory: options.tempDirectory);
     try {
       final _ProjectWalk walk = _ProjectWalk(
         provider,
@@ -135,8 +162,15 @@ extension ProjectZipExport on ZipService {
       }
       token?.throwIfCancelled();
 
+      walk.report(kStageFinishing, '');
+      final ProjectZipArchive archive = await sink.finish();
+      if (token?.isCancelled ?? false) {
+        await archive.dispose();
+        token!.throwIfCancelled();
+      }
+
       return ProjectZipResult(
-        bytes: await sink.finish(),
+        archive: archive,
         fileCount: walk.fileCount,
         folderCount: walk.folderCount,
         totalBytes: walk.totalBytes,
@@ -216,7 +250,7 @@ class _ProjectWalk {
     _claim(path);
     await sink.addDirectory(path);
     folderCount++;
-    _report(path);
+    report(kStageCompressing, path);
     await visit(children, path, depth + 1);
   }
 
@@ -240,7 +274,7 @@ class _ProjectWalk {
     await sink.addFile(path, bytes);
     totalBytes += length;
     fileCount++;
-    _report(path);
+    report(kStageCompressing, path);
   }
 
   Future<bool> _isLink(FileSystemNode node) async {
@@ -296,11 +330,13 @@ class _ProjectWalk {
     );
   }
 
-  void _report(String path) => onProgress?.call(
+  void report(String stage, String path) => onProgress?.call(
     FileOperationProgress(
       completed: fileCount + folderCount,
       total: 0,
       currentPath: path,
+      stage: stage,
+      detail: '$fileCount files · ${formatProjectZipSize(totalBytes)}',
     ),
   );
 }

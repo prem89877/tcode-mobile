@@ -2,7 +2,8 @@
 ///
 /// All of them work from *bytes*, not from a path, because two of the three
 /// providers have no path to give: a SAF document is a `content://` URI and a
-/// browser handle has no location at all.
+/// browser handle has no location at all. The one exception is
+/// [FileShareService], for files the app itself has built.
 ///
 /// The implementation is chosen by the conditional export in
 /// `share_factory.dart`, the same seam the file system uses — this file must
@@ -12,6 +13,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
+import 'package:pocket_code/services/filesystem/cancellation.dart';
 
 /// A file written where the user chose.
 class SavedDocument {
@@ -53,6 +55,24 @@ abstract interface class ShareService {
 
   /// Whether this platform can do [saveDocument] at all.
   bool get canSaveDocument;
+}
+
+/// Delivery of a temporary file without loading it into memory. Only platforms
+/// with a real file system implement this.
+abstract interface class FileShareService implements ShareService {
+  /// Like [shareFile], copying the file at [path].
+  Future<void> shareLocalFile({required String name, required String path});
+
+  /// Like [saveDocument], streaming the file at [path].
+  ///
+  /// Cancelling [token] stops the copy and removes the partial document, then
+  /// throws a `CancelledFailure`.
+  Future<SavedDocument?> saveDocumentFromFile({
+    required String name,
+    required String path,
+    ProgressCallback? onProgress,
+    CancellationToken? token,
+  });
 }
 
 /// Best-guess MIME type from a file name.

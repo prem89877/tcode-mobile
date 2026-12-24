@@ -30,6 +30,8 @@ class FileOperationProgress {
     required this.completed,
     required this.total,
     required this.currentPath,
+    this.stage,
+    this.detail,
   });
 
   final int completed;
@@ -38,6 +40,12 @@ class FileOperationProgress {
   final int total;
 
   final String currentPath;
+
+  /// What the operation is doing, for operations with more than one step.
+  final String? stage;
+
+  /// Shown under [stage] instead of the raw counts.
+  final String? detail;
 
   double? get fraction => total <= 0 ? null : (completed / total).clamp(0.0, 1.0);
 }

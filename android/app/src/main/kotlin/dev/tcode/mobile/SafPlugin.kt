@@ -11,7 +11,10 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -36,6 +39,7 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
         const val CHANNEL = "dev.tcode.mobile/saf"
         private const val REQUEST_OPEN_TREE = 0x5AF0
         private const val REQUEST_CREATE_DOCUMENT = 0x5AF1
+        private const val COPY_BUFFER = 64 * 1024
 
         private val COLUMNS = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -47,15 +51,31 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     }
 
     private val io = Executors.newSingleThreadExecutor()
+
+    /** Large copies run apart, so they never hold up an editor save. */
+    private val saver = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     /** Held while the system picker is up; there can only be one. */
     private var pendingPick: MethodChannel.Result? = null
 
-    /** A "save as" waiting for the user to choose where it goes. */
-    private class PendingSave(val result: MethodChannel.Result, val bytes: ByteArray)
+    /** A "save as" waiting for a destination: either [bytes] or a [path]. */
+    private class PendingSave(
+        val result: MethodChannel.Result,
+        val bytes: ByteArray?,
+        val path: String?,
+    )
 
     private var pendingSave: PendingSave? = null
+
+    @Volatile
+    private var saveCancelled = false
+
+    /** Written only by the copying thread, polled from the main one. */
+    @Volatile
+    private var savedBytes = 0L
+
+    private class SaveCancelledException : Exception("Save cancelled")
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -63,9 +83,22 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
             "saveDocument" -> saveDocument(
                 call.arg("name"),
                 call.arg("mime"),
-                call.arg("bytes"),
+                call.arg<ByteArray>("bytes"),
+                null,
                 result,
             )
+            "saveDocumentFromFile" -> saveDocument(
+                call.arg("name"),
+                call.arg("mime"),
+                null,
+                call.arg<String>("path"),
+                result,
+            )
+            "saveProgress" -> result.success(savedBytes)
+            "cancelSave" -> {
+                saveCancelled = true
+                result.success(null)
+            }
             "persistedRoots" -> background(result) { persistedRoots() }
             "releaseRoot" -> background(result) { releaseRoot(call.arg("uri")) }
             "list" -> background(result) { list(call.arg("uri")) }
@@ -99,11 +132,17 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
      * StandardMessageCodec cannot encode — it throws on the main thread and
      * takes the whole process down. Void results must be sent as `null`.
      */
-    private fun background(result: MethodChannel.Result, work: () -> Any?) {
-        io.execute {
+    private fun background(
+        result: MethodChannel.Result,
+        executor: ExecutorService = io,
+        work: () -> Any?,
+    ) {
+        executor.execute {
             try {
                 val value = work()
                 main.post { result.success(if (value is Unit) null else value) }
+            } catch (e: SaveCancelledException) {
+                main.post { result.error("cancelled", e.message, null) }
             } catch (e: SecurityException) {
                 main.post { result.error("permission", e.message, null) }
             } catch (e: FileNotFoundException) {
@@ -174,7 +213,8 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     // --- Save as --------------------------------------------------------------
 
     /**
-     * Asks where to save [bytes] with the system "create document" picker.
+     * Asks where to save [bytes], or the file at [path], with the system
+     * "create document" picker.
      *
      * No storage permission is involved: choosing a destination grants write
      * access to that one document. What happens to a name that is already taken
@@ -183,11 +223,17 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     private fun saveDocument(
         name: String,
         mime: String,
-        bytes: ByteArray,
+        bytes: ByteArray?,
+        path: String?,
         result: MethodChannel.Result,
     ) {
         if (pendingSave != null) {
             result.error("busy", "A save dialog is already open", null)
+            return
+        }
+        // Checked before the picker, which would otherwise leave an empty file.
+        if (path != null && !File(path).isFile) {
+            result.error("io", "The file to save is missing", null)
             return
         }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -195,7 +241,9 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
             type = mime
             putExtra(Intent.EXTRA_TITLE, name)
         }
-        pendingSave = PendingSave(result, bytes)
+        saveCancelled = false
+        savedBytes = 0L
+        pendingSave = PendingSave(result, bytes, path)
         try {
             activity.startActivityForResult(intent, REQUEST_CREATE_DOCUMENT)
         } catch (e: ActivityNotFoundException) {
@@ -221,18 +269,35 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
             pending.result.success(null)
             return
         }
-        background(pending.result) { writeDocument(uri, pending.bytes) }
+        background(pending.result, saver) { writeDocument(uri, pending) }
     }
 
-    private fun writeDocument(uri: Uri, bytes: ByteArray): Map<String, Any?> {
+    private fun writeDocument(uri: Uri, pending: PendingSave): Map<String, Any?> {
         var opened = false
         try {
-            val stream = activity.contentResolver.openOutputStream(uri, "wt")
-                ?: throw FileNotFoundException(uri.toString())
-            opened = true
-            stream.use {
-                it.write(bytes)
-                it.flush()
+            if (saveCancelled) throw SaveCancelledException()
+            // The source is opened first: if it has gone, the destination is
+            // never truncated.
+            val source = pending.path?.let { FileInputStream(it) }
+            source.use { input ->
+                val stream = activity.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw FileNotFoundException(uri.toString())
+                opened = true
+                stream.use { out ->
+                    if (input == null) {
+                        out.write(pending.bytes!!)
+                    } else {
+                        val buffer = ByteArray(COPY_BUFFER)
+                        while (true) {
+                            if (saveCancelled) throw SaveCancelledException()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            savedBytes += count
+                        }
+                    }
+                    out.flush()
+                }
             }
         } catch (e: Exception) {
             // A half-written ZIP looks like a good one, so remove it. If the

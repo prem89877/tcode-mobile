@@ -11,6 +11,26 @@ import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/share/share_factory.dart';
 import 'package:pocket_code/services/share/share_service.dart';
 
+/// Allows one project export at a time.
+class ProjectExportGuard {
+  bool _running = false;
+
+  bool get isRunning => _running;
+
+  /// False when an export is already running.
+  bool tryAcquire() {
+    if (_running) {
+      return false;
+    }
+    return _running = true;
+  }
+
+  void release() => _running = false;
+}
+
+final Provider<ProjectExportGuard> projectExportGuardProvider =
+    Provider<ProjectExportGuard>((Ref ref) => ProjectExportGuard());
+
 /// Builds the ZIP of a whole, already resolved, project root.
 typedef ProjectZipExporter = Future<ProjectZipResult> Function(
   ProjectExportRoot root, {
@@ -56,14 +76,26 @@ class ProjectZipSaveCancelled extends ProjectZipOutcome {
   const ProjectZipSaveCancelled();
 }
 
-/// Gives the finished archive to the user.
+/// Gives an in-memory archive to the user.
 typedef ProjectZipDelivery = Future<ProjectZipOutcome> Function({
   required String name,
   required Uint8List bytes,
 });
 
+/// Gives an archive in a temporary file to the user.
+typedef ProjectZipFileDelivery = Future<ProjectZipOutcome> Function({
+  required String name,
+  required ProjectZipArchive archive,
+  ProgressCallback? onProgress,
+  CancellationToken? token,
+});
+
 final Provider<ShareService> projectZipShareServiceProvider =
     Provider<ShareService>((Ref ref) => createShareService());
+
+ProjectZipOutcome _outcome(SavedDocument? saved) => saved == null
+    ? const ProjectZipSaveCancelled()
+    : ProjectZipSaved(saved.name);
 
 /// The system "save as" picker where the platform has one (Android), otherwise
 /// the share sheet, the same destination as "Export as ZIP" on a folder.
@@ -75,11 +107,39 @@ final Provider<ProjectZipDelivery> projectZipDeliveryProvider =
       await service.shareFile(name: name, bytes: bytes);
       return const ProjectZipShared();
     }
-    final SavedDocument? saved =
-        await service.saveDocument(name: name, bytes: bytes);
-    return saved == null
-        ? const ProjectZipSaveCancelled()
-        : ProjectZipSaved(saved.name);
+    return _outcome(await service.saveDocument(name: name, bytes: bytes));
+  };
+});
+
+/// The same destinations, streaming from the file so the archive is never held
+/// in memory.
+final Provider<ProjectZipFileDelivery> projectZipFileDeliveryProvider =
+    Provider<ProjectZipFileDelivery>((Ref ref) {
+  final ShareService service = ref.watch(projectZipShareServiceProvider);
+  final ProjectZipDelivery fromBytes = ref.watch(projectZipDeliveryProvider);
+  return ({
+    required String name,
+    required ProjectZipArchive archive,
+    ProgressCallback? onProgress,
+    CancellationToken? token,
+  }) async {
+    token?.throwIfCancelled();
+    final String? path = archive.filePath;
+    if (path == null || service is! FileShareService) {
+      return fromBytes(name: name, bytes: archive.readBytesSync());
+    }
+    if (!service.canSaveDocument) {
+      await service.shareLocalFile(name: name, path: path);
+      return const ProjectZipShared();
+    }
+    return _outcome(
+      await service.saveDocumentFromFile(
+        name: name,
+        path: path,
+        onProgress: onProgress,
+        token: token,
+      ),
+    );
   };
 });
 

@@ -1,14 +1,22 @@
-/// Web: compression on the only thread there is.
+/// Web: compression on the only thread there is, into memory.
 library;
 
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:pocket_code/services/archive/project_zip_writer.dart';
 
-Future<ProjectZipSink> createProjectZipSink() async => _InlineZipSink();
+/// [tempDirectory] is unused: the browser has no temporary files.
+Future<ProjectZipSink> createProjectZipSink({String? tempDirectory}) async =>
+    _InlineZipSink();
 
 class _InlineZipSink implements ProjectZipSink {
-  ProjectZipWriter? _writer = ProjectZipWriter();
+  _InlineZipSink() {
+    _writer = ProjectZipWriter(_output);
+  }
+
+  final OutputMemoryStream _output = OutputMemoryStream();
+  ProjectZipWriter? _writer;
 
   @override
   Future<void> addDirectory(String path) async => _writer!.addDirectory(path);
@@ -18,7 +26,10 @@ class _InlineZipSink implements ProjectZipSink {
       _writer!.addFile(path, bytes);
 
   @override
-  Future<Uint8List> finish() async => _writer!.finish();
+  Future<ProjectZipArchive> finish() async {
+    _writer!.end();
+    return ProjectZipBytes(_output.getBytes());
+  }
 
   @override
   Future<void> close() async => _writer = null;
