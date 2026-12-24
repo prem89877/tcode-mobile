@@ -14,7 +14,7 @@ lines under its own version number.
   palette: the whole project folder as one ZIP. On Android you choose the
   folder and file name in the system save dialog; elsewhere it is shared like a
   folder export. Version history and downloaded caches (`.git`, `node_modules`,
-  `.dart_tool`, `.gradle`) are left out, and you are told when they are.
+  `.dart_tool`, `.gradle`) and the app's own `.tcode` folder are left out, and you are told when they are.
   Other hidden files are included. Progress is shown and can be cancelled, and
   you are asked before a ZIP with unreadable items is saved.
 

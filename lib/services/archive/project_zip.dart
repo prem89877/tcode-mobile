@@ -19,6 +19,7 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/file_node.dart';
+import 'package:pocket_code/data/models/repo_link.dart';
 import 'package:pocket_code/services/archive/project_zip_sink.dart';
 import 'package:pocket_code/services/archive/project_zip_writer.dart';
 import 'package:pocket_code/services/archive/zip_service.dart';
@@ -30,7 +31,8 @@ export 'package:pocket_code/services/archive/project_zip_writer.dart'
     show ProjectZipArchive, ProjectZipBytes;
 
 /// Folders left out unless the caller says otherwise: version history (which can
-/// hold credentials) and downloaded or generated caches that tools rebuild.
+/// hold credentials), downloaded or generated caches that tools rebuild, and
+/// this app's own repository notes, which are not part of the project.
 ///
 /// `build` and `dist` are deliberately absent: they are sometimes source.
 const Set<String> kDefaultProjectZipExclusions = <String>{
@@ -38,6 +40,7 @@ const Set<String> kDefaultProjectZipExclusions = <String>{
   'node_modules',
   '.dart_tool',
   '.gradle',
+  kRepoMetaFolder,
 };
 
 const String kStageCompressing = 'Reading and compressing files';

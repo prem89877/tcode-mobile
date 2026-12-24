@@ -108,7 +108,7 @@ telemetry.
 - Import a project from a ZIP, or export a folder as one.
 - **Export Complete Project** (explorer More menu or command palette) saves the
   whole project as one ZIP, including hidden files. `.git`, `node_modules`,
-  `.dart_tool` and `.gradle` folders are left out. Limits are the same as for
+  `.dart_tool`, `.gradle` and `.tcode` folders are left out. Limits are the same as for
   ZIP import.
 - Tabs:
   - a preview tab, which becomes permanent once you edit it;

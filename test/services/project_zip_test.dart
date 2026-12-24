@@ -79,6 +79,7 @@ void main() {
     final ProjectZipResult result = await run(
       FakeFileSystemProvider()..seed(<String, String>{
         '/w/.git/config': 'x',
+        '/w/.tcode/repo.json': 'x',
         '/w/web/node_modules/p/i.js': 'x',
         '/w/my_node_modules/i.js': 'x',
         '/w/.github/ci.yml': 'x',
@@ -89,7 +90,7 @@ void main() {
 
     expect(
       result.excluded,
-      unorderedEquals(<String>['.git', 'web/node_modules']),
+      unorderedEquals(<String>['.git', '.tcode', 'web/node_modules']),
     );
     expect(
       pathsIn(result),
@@ -101,6 +102,7 @@ void main() {
       ]),
     );
     expect(pathsIn(result), isNot(contains('.git/config')));
+    expect(pathsIn(result), isNot(contains('.tcode/repo.json')));
   });
 
   test('exclusions are configurable', () async {
