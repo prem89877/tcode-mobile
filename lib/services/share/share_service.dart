@@ -1,8 +1,8 @@
-/// Share, and Open with.
+/// Share, Open with, and Save as.
 ///
-/// Both work from *bytes*, not from a path, because two of the three providers
-/// have no path to give: a SAF document is a `content://` URI and a browser
-/// handle has no location at all.
+/// All of them work from *bytes*, not from a path, because two of the three
+/// providers have no path to give: a SAF document is a `content://` URI and a
+/// browser handle has no location at all.
 ///
 /// The implementation is chosen by the conditional export in
 /// `share_factory.dart`, the same seam the file system uses — this file must
@@ -12,6 +12,19 @@ library;
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
+
+/// A file written where the user chose.
+class SavedDocument {
+  const SavedDocument({required this.uri, required this.name});
+
+  /// The platform's id for the document, exactly as it was returned. Opaque:
+  /// never parse, decode or rebuild it.
+  final String uri;
+
+  /// What the file ended up being called, which the user or the system may
+  /// have changed from the suggestion.
+  final String name;
+}
 
 abstract interface class ShareService {
   /// Shares plain text — a selection, or a path.
@@ -28,6 +41,18 @@ abstract interface class ShareService {
 
   /// Whether this platform can do "Open with" at all.
   bool get canOpenWith;
+
+  /// Lets the user pick a folder and file name, and writes [bytes] there.
+  /// [name] is only the suggestion.
+  ///
+  /// Returns null when the user dismissed the picker.
+  Future<SavedDocument?> saveDocument({
+    required String name,
+    required Uint8List bytes,
+  });
+
+  /// Whether this platform can do [saveDocument] at all.
+  bool get canSaveDocument;
 }
 
 /// Best-guess MIME type from a file name.

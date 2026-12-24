@@ -1,11 +1,14 @@
 package dev.tcode.mobile
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.OsConstants
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.FileNotFoundException
@@ -32,6 +35,7 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     companion object {
         const val CHANNEL = "dev.tcode.mobile/saf"
         private const val REQUEST_OPEN_TREE = 0x5AF0
+        private const val REQUEST_CREATE_DOCUMENT = 0x5AF1
 
         private val COLUMNS = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -48,9 +52,20 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
     /** Held while the system picker is up; there can only be one. */
     private var pendingPick: MethodChannel.Result? = null
 
+    /** A "save as" waiting for the user to choose where it goes. */
+    private class PendingSave(val result: MethodChannel.Result, val bytes: ByteArray)
+
+    private var pendingSave: PendingSave? = null
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "pickTree" -> pickTree(result)
+            "saveDocument" -> saveDocument(
+                call.arg("name"),
+                call.arg("mime"),
+                call.arg("bytes"),
+                result,
+            )
             "persistedRoots" -> background(result) { persistedRoots() }
             "releaseRoot" -> background(result) { releaseRoot(call.arg("uri")) }
             "list" -> background(result) { list(call.arg("uri")) }
@@ -94,10 +109,17 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
             } catch (e: FileNotFoundException) {
                 main.post { result.error("not_found", e.message, null) }
             } catch (e: Exception) {
-                main.post { result.error("io", e.message, null) }
+                val code = if (isStorageFull(e)) "storage_full" else "io"
+                main.post { result.error(code, e.message, null) }
             }
         }
     }
+
+    private fun isStorageFull(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.take(8).any {
+            (it is ErrnoException && it.errno == OsConstants.ENOSPC) ||
+                it.message?.contains("ENOSPC") == true
+        }
 
     // --- Picking --------------------------------------------------------------
 
@@ -119,6 +141,10 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
 
     /** Returns true when this plugin consumed the result. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_CREATE_DOCUMENT) {
+            onDocumentCreated(resultCode, data)
+            return true
+        }
         if (requestCode != REQUEST_OPEN_TREE) return false
         val result = pendingPick ?: return true
         pendingPick = null
@@ -143,6 +169,99 @@ class SafPlugin(private val activity: Activity) : MethodChannel.MethodCallHandle
             result.error("permission", e.message, null)
             true
         }
+    }
+
+    // --- Save as --------------------------------------------------------------
+
+    /**
+     * Asks where to save [bytes] with the system "create document" picker.
+     *
+     * No storage permission is involved: choosing a destination grants write
+     * access to that one document. What happens to a name that is already taken
+     * is the picker's business (it numbers the new file or asks first).
+     */
+    private fun saveDocument(
+        name: String,
+        mime: String,
+        bytes: ByteArray,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingSave != null) {
+            result.error("busy", "A save dialog is already open", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        pendingSave = PendingSave(result, bytes)
+        try {
+            activity.startActivityForResult(intent, REQUEST_CREATE_DOCUMENT)
+        } catch (e: ActivityNotFoundException) {
+            pendingSave = null
+            result.error("unsupported", e.message, null)
+        }
+    }
+
+    private fun onDocumentCreated(resultCode: Int, data: Intent?) {
+        // Cleared first, so the bytes are released however this ends.
+        val pending = pendingSave
+        pendingSave = null
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+
+        if (pending == null) {
+            // The activity was recreated while the picker was up, so there is
+            // nothing to write. Do not leave an empty file behind.
+            if (uri != null) io.execute { discardIfEmpty(uri) }
+            return
+        }
+        if (uri == null) {
+            // Cancelled: a normal outcome, reported to Dart as null.
+            pending.result.success(null)
+            return
+        }
+        background(pending.result) { writeDocument(uri, pending.bytes) }
+    }
+
+    private fun writeDocument(uri: Uri, bytes: ByteArray): Map<String, Any?> {
+        var opened = false
+        try {
+            val stream = activity.contentResolver.openOutputStream(uri, "wt")
+                ?: throw FileNotFoundException(uri.toString())
+            opened = true
+            stream.use {
+                it.write(bytes)
+                it.flush()
+            }
+        } catch (e: Exception) {
+            // A half-written ZIP looks like a good one, so remove it. If the
+            // stream never opened, only an empty placeholder may be removed:
+            // anything with content is still the user's file.
+            if (opened) discard(uri) else discardIfEmpty(uri)
+            throw e
+        }
+        return mapOf(
+            "uri" to uri.toString(),
+            "name" to runCatching { queryName(uri) }.getOrNull(),
+        )
+    }
+
+    private fun discard(uri: Uri) {
+        // Best effort: not every provider allows deleting, and the write error
+        // is the one worth reporting.
+        runCatching { DocumentsContract.deleteDocument(activity.contentResolver, uri) }
+    }
+
+    private fun discardIfEmpty(uri: Uri) {
+        val empty = runCatching {
+            activity.contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_SIZE),
+                null, null, null,
+            )?.use { it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L }
+        }.getOrNull()
+        if (empty == true) discard(uri)
     }
 
     // --- Roots ----------------------------------------------------------------

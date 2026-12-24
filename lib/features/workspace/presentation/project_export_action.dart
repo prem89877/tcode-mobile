@@ -91,8 +91,9 @@ Future<void> runProjectExport(BuildContext context, WidgetRef ref) async {
     }
   }
 
+  final ProjectZipOutcome outcome;
   try {
-    await deliver(
+    outcome = await deliver(
       name: projectZipFileName(root.name),
       bytes: result.bytes,
     );
@@ -100,15 +101,25 @@ Future<void> runProjectExport(BuildContext context, WidgetRef ref) async {
     report(failure);
     return;
   } on Object {
-    toast('The ZIP was created but could not be shared.');
+    toast('The ZIP was created but could not be saved or shared.');
     return;
   }
 
-  if (result.excluded.isNotEmpty) {
-    final Set<String> names = <String>{
-      for (final String path in result.excluded) path.split('/').last,
-    };
-    toast('Left out of the ZIP: ${names.join(', ')}');
+  final Set<String> names = <String>{
+    for (final String path in result.excluded) path.split('/').last,
+  };
+  final String? leftOut =
+      names.isEmpty ? null : 'Left out of the ZIP: ${names.join(', ')}';
+
+  switch (outcome) {
+    case ProjectZipSaveCancelled():
+      toast('Export cancelled');
+    case ProjectZipSaved(:final String name):
+      toast(leftOut == null ? 'Saved $name' : 'Saved $name. $leftOut');
+    case ProjectZipShared():
+      if (leftOut != null) {
+        toast(leftOut);
+      }
   }
 }
 
@@ -125,7 +136,7 @@ Future<bool> _confirmIncomplete(
   return await showDialog<bool>(
         context: context,
         builder: (BuildContext context) => AlertDialog(
-          title: const Text('Share an incomplete ZIP?'),
+          title: const Text('Export an incomplete ZIP?'),
           content: SingleChildScrollView(
             child: Text(
               '${count == 1 ? '1 item' : '$count items'} could not be '
@@ -139,7 +150,7 @@ Future<bool> _confirmIncomplete(
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Share anyway'),
+              child: const Text('Export anyway'),
             ),
           ],
         ),

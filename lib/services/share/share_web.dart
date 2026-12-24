@@ -1,8 +1,8 @@
 /// Browser implementation of [ShareService].
 ///
 /// `share_plus` maps text sharing onto the Web Share API where the browser has
-/// one. File sharing and "Open with" have no browser equivalent that works
-/// without a real path, so they refuse with a reason rather than silently
+/// one. File sharing, "Open with" and "Save as" have no browser equivalent that
+/// works without a real path, so they refuse with a reason rather than silently
 /// doing nothing.
 library;
 
@@ -19,6 +19,9 @@ class WebShareService implements ShareService {
 
   @override
   bool get canOpenWith => false;
+
+  @override
+  bool get canSaveDocument => false;
 
   @override
   Future<void> shareText(String text, {String? subject}) async {
@@ -46,6 +49,16 @@ class WebShareService implements ShareService {
   }) async {
     throw const UnsupportedOperationFailure(
       what: '"Open with" is only available on Android.',
+    );
+  }
+
+  @override
+  Future<SavedDocument?> saveDocument({
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    throw const UnsupportedOperationFailure(
+      what: 'Choosing where to save is only available on Android.',
     );
   }
 }

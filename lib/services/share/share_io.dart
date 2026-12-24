@@ -19,13 +19,19 @@ const String kShareFolder = 'shared';
 ShareService createShareService() => const IoShareService();
 
 class IoShareService implements ShareService {
-  const IoShareService({MethodChannel? channel})
+  const IoShareService({MethodChannel? channel, this.isAndroid})
       : _channel = channel ?? const MethodChannel('dev.tcode.mobile/saf');
 
   final MethodChannel _channel;
 
+  /// Set by tests, which do not run on Android.
+  final bool? isAndroid;
+
   @override
   bool get canOpenWith => Platform.isAndroid;
+
+  @override
+  bool get canSaveDocument => isAndroid ?? Platform.isAndroid;
 
   @override
   Future<void> shareText(String text, {String? subject}) async {
@@ -78,6 +84,59 @@ class IoShareService implements ShareService {
       throw const UnsupportedOperationFailure(
         what: '"Open with" is only available on Android.',
       );
+    }
+  }
+
+  @override
+  Future<SavedDocument?> saveDocument({
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    const UnsupportedOperationFailure unavailable = UnsupportedOperationFailure(
+      what: 'Choosing where to save is only available on Android.',
+    );
+    if (!canSaveDocument) {
+      throw unavailable;
+    }
+    try {
+      final Map<Object?, Object?>? saved = await _channel
+          .invokeMapMethod<Object?, Object?>('saveDocument', <String, Object?>{
+        'name': name,
+        'mime': mimeTypeFor(name),
+        'bytes': bytes,
+      });
+      if (saved == null) {
+        return null;
+      }
+      return SavedDocument(
+        uri: saved['uri']! as String,
+        name: saved['name'] as String? ?? name,
+      );
+    } on PlatformException catch (e) {
+      throw switch (e.code) {
+        'permission' => PermissionDeniedFailure(path: name, cause: e),
+        'storage_full' => StorageFullFailure(path: name, cause: e),
+        'busy' => const UnsupportedOperationFailure(
+            what: 'A save dialog is already open.',
+          ),
+        'unsupported' => const UnsupportedOperationFailure(
+            what: 'This device has no system file picker to save with.',
+          ),
+        'not_found' => UnknownFailure(
+            detail: 'That destination is not available. Export again and '
+                'choose another folder.',
+            path: name,
+            cause: e,
+          ),
+        _ => UnknownFailure(
+            detail: 'The file could not be written. Export again and choose '
+                'another folder.',
+            path: name,
+            cause: e,
+          ),
+      };
+    } on MissingPluginException {
+      throw unavailable;
     }
   }
 

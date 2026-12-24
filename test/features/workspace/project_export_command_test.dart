@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket_code/app/providers.dart';
+import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/file_node.dart';
 import 'package:pocket_code/data/models/workspace.dart';
 import 'package:pocket_code/features/commands/application/shell_commands.dart';
@@ -34,11 +35,17 @@ FakeFileSystemProvider _project() => FakeFileSystemProvider()
     '/workspace/lib/main.dart': 'void main() {}',
   });
 
-/// Records what the command asked for instead of zipping and sharing.
+/// Records what the command asked for instead of zipping and delivering.
 class _Spy {
-  _Spy({this.skipped = const <ProjectZipSkip>[]});
+  _Spy({
+    this.skipped = const <ProjectZipSkip>[],
+    this.outcome = const ProjectZipShared(),
+    this.failure,
+  });
 
   final List<ProjectZipSkip> skipped;
+  final ProjectZipOutcome outcome;
+  final AppFailure? failure;
   final List<String> exportedRootIds = <String>[];
   final List<String> delivered = <String>[];
 
@@ -61,8 +68,14 @@ class _Spy {
           },
         ),
         projectZipDeliveryProvider.overrideWithValue(
-          ({required String name, required Uint8List bytes}) async =>
-              delivered.add(name),
+          ({required String name, required Uint8List bytes}) async {
+            delivered.add(name);
+            final AppFailure? error = failure;
+            if (error != null) {
+              throw error;
+            }
+            return outcome;
+          },
         ),
       ];
 }
@@ -135,6 +148,15 @@ Future<void> _chooseFromMenu(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _export(WidgetTester tester, _Spy spy) async {
+  await _pump(
+    tester,
+    workspace: workspaceFor(_project()),
+    overrides: spy.overrides,
+  );
+  await _chooseFromMenu(tester);
+}
+
 void main() {
   testWidgets('is enabled and in the palette with a root open', (
     WidgetTester tester,
@@ -200,7 +222,35 @@ void main() {
     expect(find.text('Left out of the ZIP: .git'), findsOneWidget);
   });
 
-  testWidgets('asks before sharing an incomplete archive', (
+  testWidgets('says where a saved archive went', (WidgetTester tester) async {
+    await _export(
+      tester,
+      _Spy(outcome: const ProjectZipSaved('workspace (1).zip')),
+    );
+
+    expect(
+      find.text('Saved workspace (1).zip. Left out of the ZIP: .git'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('treats a dismissed picker as a cancellation, not an error', (
+    WidgetTester tester,
+  ) async {
+    await _export(tester, _Spy(outcome: const ProjectZipSaveCancelled()));
+
+    expect(find.text('Export cancelled'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('Left out'), findsNothing);
+  });
+
+  testWidgets('reports a full device', (WidgetTester tester) async {
+    await _export(tester, _Spy(failure: const StorageFullFailure()));
+
+    expect(find.textContaining('Not enough storage space'), findsOneWidget);
+  });
+
+  testWidgets('asks before delivering an incomplete archive', (
     WidgetTester tester,
   ) async {
     final _Spy spy = _Spy(
@@ -208,13 +258,7 @@ void main() {
         ProjectZipSkip('lib/locked.bin', ProjectZipSkipReason.unreadable),
       ],
     );
-    await _pump(
-      tester,
-      workspace: workspaceFor(_project()),
-      overrides: spy.overrides,
-    );
-
-    await _chooseFromMenu(tester);
+    await _export(tester, spy);
     expect(find.textContaining('lib/locked.bin'), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
@@ -238,6 +282,7 @@ void main() {
 
   test('the archive is named after the root, safely', () {
     expect(projectZipFileName('demo'), 'demo.zip');
+    expect(projectZipFileName('My Project'), 'My Project.zip');
     expect(projectZipFileName('a/b:c'), 'a_b_c.zip');
     expect(projectZipFileName('..'), 'project.zip');
   });
