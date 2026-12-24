@@ -49,7 +49,20 @@ jobs:
         run: flutter test
 
       - name: Build debug APK (full)
-        run: flutter build apk --debug --flavor full
+        shell: bash
+        run: flutter build apk --debug --flavor full 2>&1 | tee build-debug.log
+
+      # Puts the cause on the run's summary page, readable without the full log.
+      - name: Report build error
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build-debug.log ] || exit 0
+          msg=$(grep -A15 -E 'What went wrong|^e: |rror:' build-debug.log | head -60)
+          [ -n "$msg" ] || msg=$(tail -n 40 build-debug.log)
+          msg=${msg//'%'/'%25'}
+          msg=${msg//$'\n'/'%0A'}
+          echo "::error title=APK build::$msg"
 
       # No signing key is configured, so this uses the debug-key fallback in
       # android/app/build.gradle.kts. It is for personal testing only.
