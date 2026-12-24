@@ -12,8 +12,6 @@
 ///   than producing a partial archive.
 library;
 
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/file_node.dart';
