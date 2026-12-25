@@ -9,6 +9,7 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/open_tab.dart';
 import 'package:pocket_code/features/explorer/application/tree_controller.dart';
 import 'package:pocket_code/features/git/presentation/git_branch_dialogs.dart';
+import 'package:pocket_code/features/git/presentation/git_conflicts_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_merge_widgets.dart';
 import 'package:pocket_code/features/git/presentation/git_remote_dialogs.dart';
 import 'package:pocket_code/features/tabs/application/tabs_controller.dart';
@@ -402,6 +403,20 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
     });
   }
 
+  Future<void> _resolveConflicts() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GitConflictsScreen(
+          path: widget.path,
+          rootIndex: widget.rootIndex,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _load();
+    }
+  }
+
   Future<void> _commitMerge(GitMergeState merge) async {
     if (_unsaved()) {
       return;
@@ -551,6 +566,7 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
               busy: _busy,
               onAbort: _abortMerge,
               onCommit: () => _commitMerge(merge),
+              onResolve: _resolveConflicts,
             ),
           _heading('Local'),
           for (final GitLocalBranch branch in list.local) _localTile(branch),

@@ -202,6 +202,11 @@ class GitPlugin(
             "merge" -> JGitMerge.merge(path, text(call, "ref"), text(call, "mode"),
                 cancelled::get)
             "mergeState" -> JGitMerge.state(path)
+            "conflictDetail" -> JGitConflicts.detail(path, text(call, "file"))
+            "acceptSide" -> {
+                JGitConflicts.resolve(path, text(call, "file"), text(call, "side"))
+                null
+            }
             "abortMerge" -> JGitMerge.abort(path)
             "pruneRemote" -> JGitRemotes.prune(path, text(call, "name"), auth(call),
                 cancelled::get, reporter(id))
@@ -344,7 +349,7 @@ class GitPlugin(
             "getIdentity", "setIdentity", "commit", "diff", "log", "show", "resetPreview", "reset",
             "branches", "createBranch", "checkoutBranch", "trackBranch", "renameBranch",
             "deleteBranch", "setBranchUpstream", "removeBranchUpstream",
-            "merge", "mergeState", "abortMerge",
+            "merge", "mergeState", "abortMerge", "conflictDetail", "acceptSide",
         )
     }
 }

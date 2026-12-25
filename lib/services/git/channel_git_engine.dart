@@ -11,13 +11,15 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
+import 'package:pocket_code/services/git/git_conflict.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_merge.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 
 class ChannelGitEngine
     implements GitEngine, GitCloneEngine, GitRemoteEngine, GitBranchEngine,
-        GitMergeEngine {
+        GitMergeEngine,
+        GitConflictEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
     this.allowLocalSources = false,
@@ -380,6 +382,44 @@ class ChannelGitEngine
   @override
   Future<GitMergeResult> abortMerge(String path) async =>
       _mergeResult(await _invoke('abortMerge', path), path);
+
+  @override
+  Future<GitConflictDetail> conflictDetail(String path, String file) async {
+    final Map<String, Object?> map = _asMap(
+        await _invoke('conflictDetail', path, <String, Object?>{'file': file}),
+        path);
+    GitConflictBlob? blob(Object? value) {
+      if (value == null) {
+        return null;
+      }
+      final Map<String, Object?> side = _asMap(value, path);
+      final Object? text = side['text'];
+      return GitConflictBlob(
+        size: switch (side['size']) {
+          final int size => size,
+          _ => throw _unexpected(path),
+        },
+        isBinary: side['binary'] == true,
+        text: text is String ? text : null,
+      );
+    }
+
+    return GitConflictDetail(
+      path: file,
+      base: blob(map['base']),
+      ours: blob(map['ours']),
+      theirs: blob(map['theirs']),
+      workingExists: map['workingExists'] == true,
+      canAccept: map['canAccept'] == true,
+    );
+  }
+
+  @override
+  Future<void> acceptSide(
+      String path, String file, GitConflictSide side) async {
+    await _invoke('acceptSide', path,
+        <String, Object?>{'file': file, 'side': side.name});
+  }
 
   GitMergeResult _mergeResult(Object? answer, String path) {
     final Map<String, Object?> map = _asMap(answer, path);

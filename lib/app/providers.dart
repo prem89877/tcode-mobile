@@ -29,6 +29,7 @@ import 'package:pocket_code/services/commands/command_registry.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
+import 'package:pocket_code/services/git/git_conflict.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_history.dart';
 import 'package:pocket_code/services/git/git_merge.dart';
@@ -176,6 +177,10 @@ final Provider<GitMergeService> gitMergeServiceProvider =
     Provider<GitMergeService>(
   (Ref ref) => const GitMergeService(ChannelGitEngine()),
 );
+
+/// Reads and resolves merge conflicts.
+final Provider<GitConflictEngine> gitConflictEngineProvider =
+    Provider<GitConflictEngine>((Ref ref) => const ChannelGitEngine());
 
 /// Opens the repository of a workspace folder.
 final Provider<GitRepositoryService> gitRepositoryServiceProvider =

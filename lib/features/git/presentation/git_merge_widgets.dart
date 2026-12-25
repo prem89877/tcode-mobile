@@ -136,6 +136,7 @@ class GitMergeBanner extends StatelessWidget {
     required this.busy,
     required this.onAbort,
     required this.onCommit,
+    this.onResolve,
     super.key,
   });
 
@@ -143,6 +144,7 @@ class GitMergeBanner extends StatelessWidget {
   final bool busy;
   final VoidCallback onAbort;
   final VoidCallback onCommit;
+  final VoidCallback? onResolve;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +172,11 @@ class GitMergeBanner extends StatelessWidget {
                   onPressed: busy ? null : onAbort,
                   child: const Text('Abort merge'),
                 ),
+                if (state.isValid && state.conflicts.isNotEmpty)
+                  FilledButton.tonal(
+                    onPressed: busy ? null : onResolve,
+                    child: const Text('Resolve conflicts'),
+                  ),
                 FilledButton(
                   onPressed: busy || !state.canCommit ? null : onCommit,
                   child: const Text('Commit merge'),

@@ -10,6 +10,8 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- Resolve merge conflicts: compare base, ours and theirs, edit in the
+  editor, take a side, and mark files resolved.
 - **Git branches**, in the command palette: local and remote-tracking
   branches, switch, create (from HEAD or a commit), rename, delete, set or
   remove the upstream, check out a remote branch, push, pull and prune.
