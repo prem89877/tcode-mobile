@@ -273,9 +273,35 @@ class GitAuthRequiredFailure extends AppFailure {
   const GitAuthRequiredFailure({super.path, super.cause})
       : super(
           message: 'That repository needs a sign-in',
-          hint: 'It is private, or the address is wrong. Cloning private '
-              'repositories is not supported yet.',
+          hint: 'Add an access token under Settings, Accounts (github.com and '
+              'gitlab.com only), then try again.',
         );
+}
+
+/// A token was offered and the server would not accept it.
+class GitAuthRejectedFailure extends AppFailure {
+  const GitAuthRejectedFailure({super.path, super.cause})
+      : super(
+          message: 'The server rejected the access token',
+          hint: 'It may have expired or been revoked. Replace it under '
+              'Settings, Accounts.',
+        );
+}
+
+/// The server knows who is asking and will not allow it.
+class GitAccessDeniedFailure extends AppFailure {
+  const GitAccessDeniedFailure({super.path, super.cause})
+      : super(
+          message: 'The server refused access',
+          hint: 'The token needs access to this repository: "Contents" read '
+              'and write (fine-grained) or the "repo" scope (classic).',
+        );
+}
+
+/// The server, or Git's own rules, would not take a push.
+class GitPushRejectedFailure extends AppFailure {
+  const GitPushRejectedFailure({required String reason, super.path, super.cause})
+      : super(message: 'The push was rejected', hint: reason);
 }
 
 /// Last resort. Still carries the real underlying error rather than hiding it.

@@ -22,8 +22,8 @@ class GitCredential {
   String toString() => 'GitCredential(redacted)';
 }
 
-/// Where the sign-in for a private clone comes from. Part 11 supplies the
-/// secure implementation; until then every clone is anonymous.
+/// Where the sign-in for a private repository comes from. The app's one is
+/// `AccountGitCredentials`; without one every operation is anonymous.
 abstract interface class GitCredentialSource {
   Future<GitCredential?> credentialFor(Uri remote);
 }

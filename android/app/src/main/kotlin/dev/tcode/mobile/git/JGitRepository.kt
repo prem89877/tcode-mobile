@@ -18,7 +18,7 @@ class GitFailure(val code: String, message: String) : Exception(message)
 
 /**
  * Discovery and metadata, plus local init, status and commit. No network, no
- * credentials, no UI. Cloning is in [JGitClone].
+ * credentials, no UI. Cloning is in [JGitClone], remotes in [JGitRemotes].
  */
 object JGitRepository {
     /** The app's own metadata folder. It must never end up in a commit. */
@@ -154,7 +154,7 @@ object JGitRepository {
         )
     }
 
-    private fun redact(url: String?): String? {
+    internal fun redact(url: String?): String? {
         if (url == null || "://" !in url) return url
         val clean = URL_USER_INFO.replace(url, "$1")
         return if (clean.startsWith("http", ignoreCase = true)) {
@@ -194,7 +194,7 @@ object JGitRepository {
     }
 
     /** Opens exactly [path]; it never searches parent folders for a `.git`. */
-    private fun open(path: String): Git {
+    internal fun open(path: String): Git {
         val folder = workTree(path).canonicalFile
         val gitDir = File(folder, ".git")
         if (gitDir.isFile) {

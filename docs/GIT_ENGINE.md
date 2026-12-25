@@ -279,7 +279,7 @@ large repositories has not been measured on a phone.
 
 **Credentials.** `GitCredentialSource` is the seam for Part 11; the default is
 anonymous. The engine gives a credential only to the HTTPS host that was typed.
-No test covers that path yet.
+Part 11 (section 14) supplies and tests it.
 
 **Errors.** `network`, `authRequired`, `repositoryNotFound`, `storageFull`,
 `alreadyExists`, `invalidUrl` and `cancelled` map to typed failures.
@@ -293,3 +293,53 @@ clone (there is no foreground service, so keep the app open).
 
 **Permissions.** Unchanged. The `full` flavour already has network access; the
 `play` flavour has none and does not offer clone.
+
+## 14. Part 11: sign-ins and remotes
+
+**Which token.** The personal access token saved under Settings, Accounts. The
+app has no OAuth flow, so no OAuth token is involved. Git sends it as the HTTP
+Basic password with the account's user name. GitHub needs "Contents" read and
+write (fine-grained) or the `repo` scope (classic); changing files under
+`.github/workflows` also needs the workflow permission. GitLab needs
+`write_repository` or `api` to push. Scopes are not read in advance: the server
+decides, and a refusal is reported.
+
+**Storage.** Unchanged: `CredentialsRepository` over `flutter_secure_storage`
+(Android Keystore). `AccountGitCredentials` reads it at the start of each
+operation, only for `https://github.com` and `https://gitlab.com` on port 443.
+Other hosts are contacted anonymously. Signed in, an account can be given a new
+token ("Replace token") or signed out. Signing out deletes the local copy; the
+token is revoked on the host's website.
+
+**In the engine.** The token is a channel argument of one operation.
+`GitAuth.HostCredentials` answers only for that HTTPS host, not for redirects
+elsewhere, and clears its `char[]` afterwards. It is not written to addresses,
+`.git/config`, logs or failure messages. Dart strings and channel buffers
+cannot be wiped, so copies stay in memory until garbage collection.
+
+**Remotes.** List, add, edit, rename and remove, with several remotes and a
+separate push address each. Addresses must be `https://` without a sign-in,
+query or fragment. A saved address that has a sign-in is shown redacted and
+blocks fetch and push until edited. Extra addresses set by another program are
+counted, and editing replaces them. `url.insteadOf` is refused, and the
+repository's `http.*` settings are ignored.
+
+**Fetch and push.** The default fetch remote is the upstream, then `origin`,
+then the only remote. Push tries `branch.*.pushRemote` and `remote.pushDefault`
+first. Fetch never merges. Push sends the current branch only, never by force,
+and a branch with no upstream starts tracking where it was pushed.
+
+**Failures.** `authRequired` (no token), `authRejected` (wrong, expired or
+revoked), `authForbidden` (not enough access), `pushRejected`, and
+`repositoryNotFound` (GitHub also answers this when a token cannot see a
+private repository).
+
+**SSH: not supported**, for the reasons in section 7.
+
+**Tests.** `test/services/git/git_remote_test.dart` (fake engine and secure
+store) and `integration_test/git_remote_test.dart` (emulator, a local HTTP
+server with made-up tokens; debug builds allow plain HTTP to the device only).
+No test signs in to the real GitHub or GitLab.
+
+**Not supported.** Pull and merge, force push, pushing tags or other branches,
+tokens for other hosts.

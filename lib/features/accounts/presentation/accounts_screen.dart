@@ -57,9 +57,9 @@ class AccountsScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: <Widget>[
           Text(
-            'A token lets this app download your private repositories and '
-            'open pull requests (GitHub) or merge requests (GitLab) from the '
-            'files you changed.\n\n'
+            'A token lets this app download, clone, fetch and push your '
+            'private repositories and open pull requests (GitHub) or merge '
+            'requests (GitLab) from the files you changed.\n\n'
             'It is kept in Android\'s encrypted keystore on this device and '
             'sent only to the host it belongs to, over HTTPS. Remove it here '
             'at any time, and revoke it on the host\'s website to be sure.',
@@ -92,6 +92,9 @@ class _HostCard extends ConsumerStatefulWidget {
 class _HostCardState extends ConsumerState<_HostCard> {
   final TextEditingController _token = TextEditingController();
   bool _busy = false;
+
+  /// Signed in, and typing a new token to take the old one's place.
+  bool _replacing = false;
   AppFailure? _error;
 
   @override
@@ -117,6 +120,7 @@ class _HostCardState extends ConsumerState<_HostCard> {
           .read(accountsProvider.notifier)
           .signIn(widget.host, _token.text);
       _token.clear();
+      _replacing = false;
     } on AppFailure catch (failure) {
       _error = failure;
     }
@@ -180,10 +184,27 @@ class _HostCardState extends ConsumerState<_HostCard> {
                   Icon(Icons.check_circle, size: 18, color: tokens.success),
                   const SizedBox(width: 8),
                   Expanded(child: Text('Signed in as @${account.username}')),
+                ],
+              ),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 4,
+                children: <Widget>[
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _replacing = !_replacing;
+                              _error = null;
+                              _token.clear();
+                            }),
+                    child: Text(_replacing ? 'Keep current' : 'Replace token'),
+                  ),
                   TextButton(onPressed: _signOut, child: const Text('Remove')),
                 ],
               ),
-            ] else ...<Widget>[
+            ],
+            if (account == null || _replacing) ...<Widget>[
               TextField(
                 controller: _token,
                 obscureText: true,
@@ -206,7 +227,11 @@ class _HostCardState extends ConsumerState<_HostCard> {
                 alignment: Alignment.centerRight,
                 child: FilledButton(
                   onPressed: _busy ? null : _signIn,
-                  child: Text(_busy ? 'Checking…' : 'Sign in'),
+                  child: Text(
+                    _busy
+                        ? 'Checking…'
+                        : (account == null ? 'Sign in' : 'Save new token'),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),

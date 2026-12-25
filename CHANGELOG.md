@@ -10,6 +10,10 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Git remotes**: list, add, edit, rename and remove remotes, choose the
+  upstream and default push remote, fetch and push over HTTPS. Private GitHub
+  and GitLab repositories use the token saved under Settings, Accounts, which
+  can now be replaced without signing out first. SSH is not supported.
 - **Clone repository**: copy a public HTTPS Git repository, history included,
   into the Projects folder, with progress and Cancel. A failed or cancelled
   clone leaves nothing behind. Not available in the Play build or on the web.

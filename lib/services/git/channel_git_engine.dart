@@ -11,8 +11,10 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
+import 'package:pocket_code/services/git/git_remote.dart';
 
-class ChannelGitEngine implements GitEngine, GitCloneEngine {
+class ChannelGitEngine
+    implements GitEngine, GitCloneEngine, GitRemoteEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
     this.allowLocalSources = false,
@@ -47,18 +49,139 @@ class ChannelGitEngine implements GitEngine, GitCloneEngine {
     CancellationToken? cancellation,
     GitCloneProgressCallback? onProgress,
   }) async {
-    cancellation?.throwIfCancelled(path: destination);
-    final String id = 'clone-${++_lastId}';
+    await _transfer('clone', destination, <String, Object?>{'url': url},
+        credential, cancellation, onProgress);
+  }
+
+  @override
+  Future<void> fetch(
+    String path,
+    String name, {
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    await _transfer(
+        'fetch',
+        path,
+        <String, Object?>{'name': name, 'credentialHost': credentialHost},
+        credential,
+        cancellation,
+        onProgress);
+  }
+
+  @override
+  Future<GitPushResult> push(
+    String path,
+    String name, {
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    final Map<String, Object?> map = _asMap(
+      await _transfer(
+          'push',
+          path,
+          <String, Object?>{'name': name, 'credentialHost': credentialHost},
+          credential,
+          cancellation,
+          onProgress),
+      path,
+    );
+    return GitPushResult(
+      branch: _text(map, 'branch', path),
+      upToDate: map['upToDate'] == true,
+    );
+  }
+
+  @override
+  Future<GitRemoteList> remotes(String path) async {
+    final Map<String, Object?> map =
+        _asMap(await _invoke('remotes', path), path);
+    final Object? entries = map['remotes'];
+    if (entries is! List<Object?>) {
+      throw _unexpected(path);
+    }
+    return GitRemoteList(
+      branch: _optionalText(map, 'branch', path),
+      upstream: _optionalText(map, 'upstream', path),
+      pushDefault: _optionalText(map, 'pushDefault', path),
+      defaultFetch: _optionalText(map, 'defaultFetch', path),
+      defaultPush: _optionalText(map, 'defaultPush', path),
+      remotes: <GitRemoteEntry>[
+        for (final Object? entry in entries)
+          _remoteEntry(_asMap(entry, path), path),
+      ],
+    );
+  }
+
+  GitRemoteEntry _remoteEntry(Map<String, Object?> map, String path) {
+    final String? url = _optionalText(map, 'url', path);
+    final String? pushUrl = _optionalText(map, 'pushUrl', path);
+    return GitRemoteEntry(
+      name: _text(map, 'name', path),
+      url: url == null ? null : redactRemoteUrl(url),
+      pushUrl: pushUrl == null ? null : redactRemoteUrl(pushUrl),
+      hasSignIn: map['hasSignIn'] == true,
+      extraUrls: map['extraUrls'] as int? ?? 0,
+    );
+  }
+
+  @override
+  Future<void> addRemote(String path, String name, String url,
+      {String? pushUrl}) async {
+    await _invoke('addRemote', path, <String, Object?>{'name': name, 'url': url, 'pushUrl': pushUrl});
+  }
+
+  @override
+  Future<void> setRemoteUrl(String path, String name, String url,
+      {String? pushUrl}) async {
+    await _invoke('setRemoteUrl', path, <String, Object?>{'name': name, 'url': url, 'pushUrl': pushUrl});
+  }
+
+  @override
+  Future<void> renameRemote(String path, String name, String newName) async {
+    await _invoke('renameRemote', path, <String, Object?>{'name': name, 'newName': newName});
+  }
+
+  @override
+  Future<void> removeRemote(String path, String name) async {
+    await _invoke('removeRemote', path, <String, Object?>{'name': name});
+  }
+
+  @override
+  Future<void> setUpstream(String path, String name) async {
+    await _invoke('setUpstream', path, <String, Object?>{'name': name});
+  }
+
+  @override
+  Future<void> setPushDefault(String path, String? name) async {
+    await _invoke('setPushDefault', path, <String, Object?>{'name': name});
+  }
+
+  /// A network operation: progress, cancel, and a sign-in for this call only.
+  Future<Object?> _transfer(
+    String method,
+    String path,
+    Map<String, Object?> arguments,
+    GitCredential? credential,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  ) async {
+    cancellation?.throwIfCancelled(path: path);
+    final String id = '$method-${++_lastId}';
     if (onProgress != null) {
       _cloneListeners[id] = onProgress;
       channel.setMethodCallHandler(_onEngineCall);
     }
     final Timer? poll = _watch(cancellation, id);
     try {
-      // No cancel check after the answer: a clone that finished is on disk,
-      // and saying otherwise would be untrue.
-      await _invoke('clone', destination, <String, Object?>{
-        'url': url,
+      // No cancel check after the answer: what finished has happened, and
+      // saying otherwise would be untrue.
+      return await _invoke(method, path, <String, Object?>{
+        ...arguments,
         'id': id,
         if (allowLocalSources) 'allowLocal': true,
         if (credential != null) ...<String, Object?>{
@@ -242,7 +365,7 @@ class ChannelGitEngine implements GitEngine, GitCloneEngine {
         ...arguments,
       });
     } on PlatformException catch (e) {
-      throw _failure(e, path);
+      throw _failure(e, path, signedIn: arguments.containsKey('secret'));
     } on MissingPluginException {
       throw UnsupportedOperationFailure(
         what: 'Local Git is only available in the Android app.',
@@ -251,8 +374,12 @@ class ChannelGitEngine implements GitEngine, GitCloneEngine {
     }
   }
 
-  AppFailure _failure(PlatformException e, String path) {
-    final String detail = e.message ?? e.code;
+  AppFailure _failure(
+    PlatformException e,
+    String path, {
+    required bool signedIn,
+  }) {
+    final String detail = redactRemoteUrl(e.message ?? e.code);
     return switch (e.code) {
       'notARepository' => NotARepositoryFailure(path: path, cause: e),
       'alreadyExists' => AlreadyExistsFailure(path: path, cause: e),
@@ -267,7 +394,15 @@ class ChannelGitEngine implements GitEngine, GitCloneEngine {
       'network' => NetworkFailure(path: path, cause: e),
       'authRequired' => GitAuthRequiredFailure(path: path, cause: e),
       'storageFull' => StorageFullFailure(path: path, cause: e),
-      'repositoryNotFound' => RepositoryNotFoundFailure(path: path, cause: e),
+      'repositoryNotFound' => RepositoryNotFoundFailure(
+          path: path,
+          cause: e,
+          signedIn: signedIn,
+        ),
+      'authRejected' => GitAuthRejectedFailure(path: path, cause: e),
+      'authForbidden' => GitAccessDeniedFailure(path: path, cause: e),
+      'pushRejected' => GitPushRejectedFailure(reason: detail, path: path),
+      'invalidArgument' => InvalidNameFailure(reason: detail, path: path),
       'invalidUrl' => InvalidNameFailure(reason: detail, path: path),
       'unsupported' => UnsupportedOperationFailure(what: detail, path: path),
       _ => UnknownFailure(detail: detail, path: path, cause: e),

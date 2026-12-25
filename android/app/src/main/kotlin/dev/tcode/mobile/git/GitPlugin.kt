@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The method channel in front of [JGitRepository].
  *
  * Local operations run on one background thread, so two of them can never
- * race for `index.lock`. Clones have their own thread, so a slow download does
+ * race for `index.lock`. Clone, fetch and push have their own thread, so a slow download does
  * not hold up the rest; each works in a folder nothing else uses. `cancel`
  * is answered on the main thread, so it reaches an operation that is queued or
  * running.
@@ -52,7 +52,7 @@ class GitPlugin(
         val id = call.argument<String>("id")
         val cancelled = AtomicBoolean(false)
         if (id != null) cancellable[id] = cancelled
-        (if (call.method == "clone") cloneWorker else worker).execute {
+        (if (call.method in NETWORK) cloneWorker else worker).execute {
             try {
                 val value = run(call, path, id, cancelled)
                 main.post { result.success(value) }
@@ -88,6 +88,39 @@ class GitPlugin(
                 null
             }
             "status" -> JGitRepository.status(path)
+            "remotes" -> JGitRemotes.list(path)
+            "addRemote" -> {
+                JGitRemotes.add(path, text(call, "name"), text(call, "url"),
+                    call.argument<String>("pushUrl"))
+                null
+            }
+            "setRemoteUrl" -> {
+                JGitRemotes.setUrl(path, text(call, "name"), text(call, "url"),
+                    call.argument<String>("pushUrl"))
+                null
+            }
+            "renameRemote" -> {
+                JGitRemotes.rename(path, text(call, "name"), text(call, "newName"))
+                null
+            }
+            "removeRemote" -> {
+                JGitRemotes.remove(path, text(call, "name"))
+                null
+            }
+            "setUpstream" -> {
+                JGitRemotes.setUpstream(path, text(call, "name"))
+                null
+            }
+            "setPushDefault" -> {
+                JGitRemotes.setPushDefault(path, call.argument<String>("name"))
+                null
+            }
+            "fetch" -> {
+                JGitRemotes.fetch(path, text(call, "name"), auth(call), cancelled::get, reporter(id))
+                null
+            }
+            "push" -> JGitRemotes.push(path, text(call, "name"), auth(call), cancelled::get,
+                reporter(id))
             else -> JGitRepository.commitAll(
                 path,
                 call.argument<String>("message").orEmpty(),
@@ -120,23 +153,38 @@ class GitPlugin(
     private fun clone(call: MethodCall, path: String, id: String?, cancelled: AtomicBoolean) {
         if (cancelled.get()) throw GitFailure("cancelled", "Cancelled.")
         JGitClone.clone(
-            url = call.argument<String>("url").orEmpty(),
+            url = text(call, "url"),
             destination = path,
             username = call.argument<String>("username"),
             secret = call.argument<String>("secret"),
-            allowLocal = debuggable && call.argument<Boolean>("allowLocal") == true,
+            allowLocal = allowLocal(call),
             cancelled = cancelled::get,
-        ) { task, done, total ->
-            if (id != null) {
-                val update = mapOf(
-                    "id" to id,
-                    "stage" to "cloning",
-                    "task" to task,
-                    "done" to done,
-                    "total" to total,
-                )
-                main.post { channel.invokeMethod("progress", update) }
-            }
+            progress = reporter(id),
+        )
+    }
+
+    private fun text(call: MethodCall, key: String): String = call.argument<String>(key).orEmpty()
+
+    private fun allowLocal(call: MethodCall): Boolean =
+        debuggable && call.argument<Boolean>("allowLocal") == true
+
+    private fun auth(call: MethodCall) = JGitRemotes.Auth(
+        host = call.argument<String>("credentialHost"),
+        username = call.argument<String>("username"),
+        secret = call.argument<String>("secret"),
+        allowLocal = allowLocal(call),
+    )
+
+    private fun reporter(id: String?): (String, Int, Int) -> Unit = { task, done, total ->
+        if (id != null) {
+            val update = mapOf(
+                "id" to id,
+                "stage" to "cloning",
+                "task" to task,
+                "done" to done,
+                "total" to total,
+            )
+            main.post { channel.invokeMethod("progress", update) }
         }
     }
 
@@ -147,12 +195,16 @@ class GitPlugin(
             causes.any { it is LockFailedException } -> "locked" to "The repository is locked."
             causes.any { it is SecurityException || it is java.nio.file.AccessDeniedException } ->
                 "permission" to "Permission denied."
-            else -> "engineError" to "${error.javaClass.simpleName}: ${error.message}"
+            else -> "engineError" to GitAuth.scrub("${error.javaClass.simpleName}: ${error.message}")
         }
     }
 
     companion object {
         const val CHANNEL = "dev.tcode.mobile/git"
-        private val METHODS = setOf("init", "clone", "discover", "status", "commitAll")
+        private val NETWORK = setOf("clone", "fetch", "push")
+        private val METHODS = NETWORK + setOf(
+            "init", "discover", "status", "commitAll", "remotes", "addRemote",
+            "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",
+        )
     }
 }

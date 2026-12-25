@@ -48,6 +48,7 @@ class ShellCommandHooks {
     required this.exportProject,
     required this.cloneRepository,
     required this.initRepository,
+    required this.manageRemotes,
   });
 
   final Future<void> Function() openSettings;
@@ -86,6 +87,9 @@ class ShellCommandHooks {
 
   /// Makes a Git repository; needs dialogs.
   final Future<void> Function() initRepository;
+
+  /// The remotes screen: add, edit, fetch, push.
+  final Future<void> Function() manageRemotes;
 }
 
 /// Builds the catalogue.
@@ -339,8 +343,7 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
     Command(
       id: 'git.clone',
       title: 'Clone repository',
-      description: 'Copy a public Git repository, with its history, into '
-          'Projects',
+      description: 'Copy a Git repository, with its history, into Projects',
       category: CommandCategory.workspace,
       icon: Icons.download_for_offline_outlined,
       // Offered only where the network exists.
@@ -354,6 +357,17 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
       category: CommandCategory.workspace,
       icon: Icons.add_box_outlined,
       handler: hooks.initRepository,
+    ),
+    Command(
+      id: 'git.remotes',
+      title: 'Git remotes',
+      description: 'Add or edit remotes, fetch and push',
+      category: CommandCategory.workspace,
+      icon: Icons.cloud_sync_outlined,
+      isEnabled: () =>
+          ref.read(httpTransportProvider).isAvailable &&
+          ref.read(workspaceProvider) != null,
+      handler: hooks.manageRemotes,
     ),
     Command(
       id: 'file.localHistory',

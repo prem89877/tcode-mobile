@@ -390,8 +390,9 @@ class _CloneDialogState extends State<_CloneDialog> {
             ),
             const SizedBox(height: 14),
             Text(
-              'The full history is downloaded. Public repositories only for '
-              'now. Submodules and LFS files are not fetched.',
+              'The full history is downloaded. A private repository on '
+              'GitHub or GitLab uses the token saved under Settings, '
+              'Accounts. Submodules and LFS files are not fetched.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

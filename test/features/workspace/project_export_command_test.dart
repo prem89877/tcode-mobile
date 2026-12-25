@@ -121,6 +121,7 @@ Future<CommandRegistry> _pump(
                   exportProject: () => runProjectExport(context, ref),
                   cloneRepository: () async {},
                   initRepository: () async {},
+                  manageRemotes: () async {},
                 ),
               ),
             );

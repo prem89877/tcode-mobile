@@ -23,10 +23,13 @@ import 'package:pocket_code/data/repositories/session_repository.dart';
 import 'package:pocket_code/data/repositories/settings_repository.dart';
 import 'package:pocket_code/data/repositories/snippets_repository.dart';
 import 'package:pocket_code/data/repositories/support_storage.dart';
+import 'package:pocket_code/features/accounts/application/accounts_controller.dart';
+import 'package:pocket_code/features/git/application/account_git_credentials.dart';
 import 'package:pocket_code/services/commands/command_registry.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
+import 'package:pocket_code/services/git/git_remote.dart';
 import 'package:pocket_code/services/git/git_repository_service.dart';
 
 /// Overridden in `bootstrap.dart`. Reading it without that override is a bug,
@@ -119,10 +122,28 @@ final Provider<CommandRegistry> commandRegistryProvider =
 final Provider<GitEngine> gitEngineProvider =
     Provider<GitEngine>((Ref ref) => const ChannelGitEngine());
 
-/// Clones repositories. Part 11 replaces the anonymous credential source.
+/// The saved account tokens, as Git sign-ins.
+final Provider<GitCredentialSource> gitCredentialSourceProvider =
+    Provider<GitCredentialSource>(
+  (Ref ref) => AccountGitCredentials(ref.watch(credentialsRepositoryProvider)),
+);
+
+/// Clones repositories.
 final Provider<GitCloneService> gitCloneServiceProvider =
     Provider<GitCloneService>(
-  (Ref ref) => const GitCloneService(ChannelGitEngine()),
+  (Ref ref) => GitCloneService(
+    const ChannelGitEngine(),
+    ref.watch(gitCredentialSourceProvider),
+  ),
+);
+
+/// Remotes, fetch and push.
+final Provider<GitRemoteService> gitRemoteServiceProvider =
+    Provider<GitRemoteService>(
+  (Ref ref) => GitRemoteService(
+    const ChannelGitEngine(),
+    ref.watch(gitCredentialSourceProvider),
+  ),
 );
 
 /// Opens the repository of a workspace folder.
