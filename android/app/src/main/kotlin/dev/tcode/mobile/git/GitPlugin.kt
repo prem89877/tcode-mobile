@@ -199,6 +199,10 @@ class GitPlugin(
                 null
             }
             "updateBranch" -> updateBranch(call, path, id, cancelled)
+            "merge" -> JGitMerge.merge(path, text(call, "ref"), text(call, "mode"),
+                cancelled::get)
+            "mergeState" -> JGitMerge.state(path)
+            "abortMerge" -> JGitMerge.abort(path)
             "pruneRemote" -> JGitRemotes.prune(path, text(call, "name"), auth(call),
                 cancelled::get, reporter(id))
             else -> JGitRepository.commitAll(
@@ -340,6 +344,7 @@ class GitPlugin(
             "getIdentity", "setIdentity", "commit", "diff", "log", "show", "resetPreview", "reset",
             "branches", "createBranch", "checkoutBranch", "trackBranch", "renameBranch",
             "deleteBranch", "setBranchUpstream", "removeBranchUpstream",
+            "merge", "mergeState", "abortMerge",
         )
     }
 }

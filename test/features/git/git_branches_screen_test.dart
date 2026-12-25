@@ -7,6 +7,7 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/features/git/presentation/git_branches_screen.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
+import 'package:pocket_code/services/git/git_merge.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -125,7 +126,11 @@ void main() {
 
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(ProviderScope(
-      overrides: [gitBranchServiceProvider.overrideWithValue(service)],
+      overrides: [
+        gitBranchServiceProvider.overrideWithValue(service),
+        gitMergeServiceProvider
+            .overrideWithValue(const GitMergeService(engine)),
+      ],
       child: const MaterialApp(
         home: GitBranchesScreen(path: '/r', name: 'demo'),
       ),
@@ -138,6 +143,31 @@ void main() {
     await show(tester);
     expect(find.text('Detached HEAD at aaaaaaa'), findsOneWidget);
     expect(find.textContaining('On branch'), findsNothing);
+  });
+
+  testWidgets('a merge in progress is shown, with no second merge',
+      (WidgetTester tester) async {
+    answer = (MethodCall call) => call.method == 'mergeState'
+        ? <String, Object?>{
+            'state': 'MERGING',
+            'mergeHead': 'b' * 40,
+            'conflicts': <Object?>['lib/a.dart'],
+            'valid': true,
+          }
+        : list();
+    await show(tester);
+    expect(find.text('Merge in progress'), findsOneWidget);
+    expect(find.textContaining('lib/a.dart'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Commit merge'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byTooltip('Actions for topic'));
+    await tester.pumpAndSettle();
+    expect(find.text('Merge into current'), findsNothing);
   });
 
   testWidgets('the current branch cannot be deleted',

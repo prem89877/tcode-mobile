@@ -31,6 +31,7 @@ import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_history.dart';
+import 'package:pocket_code/services/git/git_merge.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 import 'package:pocket_code/services/git/git_repository_service.dart';
 
@@ -168,6 +169,12 @@ final Provider<GitBranchService> gitBranchServiceProvider =
     const ChannelGitEngine(),
     ref.watch(gitCredentialSourceProvider),
   ),
+);
+
+/// Branch merges, merge state and abort.
+final Provider<GitMergeService> gitMergeServiceProvider =
+    Provider<GitMergeService>(
+  (Ref ref) => const GitMergeService(ChannelGitEngine()),
 );
 
 /// Opens the repository of a workspace folder.

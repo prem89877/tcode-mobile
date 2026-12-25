@@ -9,11 +9,14 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/open_tab.dart';
 import 'package:pocket_code/features/explorer/application/tree_controller.dart';
 import 'package:pocket_code/features/git/presentation/git_branch_dialogs.dart';
+import 'package:pocket_code/features/git/presentation/git_merge_widgets.dart';
 import 'package:pocket_code/features/git/presentation/git_remote_dialogs.dart';
 import 'package:pocket_code/features/tabs/application/tabs_controller.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
+import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_history.dart';
+import 'package:pocket_code/services/git/git_merge.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 import 'package:pocket_code/services/git/git_worktree.dart';
 
@@ -57,6 +60,7 @@ enum _Local {
   removeUpstream,
   pull,
   push,
+  merge,
 }
 
 class GitBranchesScreen extends ConsumerStatefulWidget {
@@ -80,10 +84,13 @@ class GitBranchesScreen extends ConsumerStatefulWidget {
 
 class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
   GitBranchList? _list;
+  GitMergeState? _merge;
   AppFailure? _error;
   bool _busy = false;
 
   GitBranchService get _service => ref.read(gitBranchServiceProvider);
+
+  GitMergeService get _merges => ref.read(gitMergeServiceProvider);
 
   @override
   void initState() {
@@ -92,11 +99,18 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
   }
 
   Future<void> _load() async {
+    GitMergeState? merge;
+    try {
+      merge = await _merges.state(widget.path);
+    } on AppFailure {
+      // The list below reports what is wrong with the repository.
+    }
     try {
       final GitBranchList list = await _service.list(widget.path);
       if (mounted) {
         setState(() {
           _list = list;
+          _merge = merge;
           _error = null;
         });
       }
@@ -347,6 +361,65 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
             : 'Removed ${gone.join(', ')}.');
       });
 
+  /// Merges into the current branch; [fetch] downloads the remote first.
+  Future<void> _mergeFrom(String name, {GitRemoteBranch? fetch}) async {
+    final String? current = _list?.current;
+    if (current == null || _unsaved()) {
+      return;
+    }
+    final GitMergeMode? mode = await showDialog<GitMergeMode>(
+      context: context,
+      builder: (_) => GitMergeDialog(source: name, target: current),
+    );
+    if (mode == null) {
+      return;
+    }
+    await _run(() async {
+      if (fetch != null) {
+        await ref
+            .read(gitRemoteServiceProvider)
+            .fetch(widget.path, remote: fetch.remote);
+      }
+      final GitMergeResult result = fetch == null
+          ? await _merges.mergeLocal(widget.path, name, mode: mode)
+          : await _merges.mergeRemote(widget.path, name, mode: mode);
+      // Conflict markers and merged files are now on disk.
+      if (result.outcome != GitMergeOutcome.upToDate) {
+        await _reloadFiles();
+      }
+      _toast(describeMerge(result, name));
+    });
+  }
+
+  Future<void> _abortMerge() async {
+    if (_unsaved() || !await confirmAbortMerge(context)) {
+      return;
+    }
+    await _run(() async {
+      await _merges.abort(widget.path);
+      await _reloadFiles();
+      _toast('Merge aborted.');
+    });
+  }
+
+  Future<void> _commitMerge(GitMergeState merge) async {
+    if (_unsaved()) {
+      return;
+    }
+    final String? message = await showDialog<String>(
+      context: context,
+      builder: (_) => GitMergeCommitDialog(message: merge.message ?? ''),
+    );
+    if (message == null) {
+      return;
+    }
+    await _run(() async {
+      await ref.read(gitHistoryEngineProvider).commit(widget.path, message);
+      await _reloadFiles();
+      _toast('Merge committed.');
+    });
+  }
+
   Future<void> _track(GitRemoteBranch remote) async {
     final String? name = await showDialog<String>(
       context: context,
@@ -387,7 +460,14 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
           _run(() => _service.removeUpstream(widget.path, branch.name)),
         _Local.pull => _pull(branch),
         _Local.push => _push(branch),
+        _Local.merge => _mergeFrom(branch.name),
       };
+
+  /// On a branch with a commit, and nothing else in progress.
+  bool get _canMerge =>
+      _list?.current != null &&
+      _list?.head != null &&
+      _merge?.state == GitRepositoryState.clean;
 
   Widget _localTile(GitLocalBranch branch) {
     final String? upstream = branch.upstream;
@@ -411,6 +491,8 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
         onSelected: (_Local action) => _local(action, branch),
         itemBuilder: (_) => <PopupMenuEntry<_Local>>[
           if (!branch.isCurrent) item(_Local.checkout, 'Switch to'),
+          if (!branch.isCurrent && _canMerge)
+            item(_Local.merge, 'Merge into current'),
           item(_Local.branchFrom, 'New branch from here'),
           item(_Local.rename, 'Rename'),
           item(_Local.setUpstream, 'Set upstream'),
@@ -463,6 +545,13 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
                     ? const Text('No commits yet.')
                     : null,
           ),
+          if (_merge case final GitMergeState merge when merge.isMerging)
+            GitMergeBanner(
+              state: merge,
+              busy: _busy,
+              onAbort: _abortMerge,
+              onCommit: () => _commitMerge(merge),
+            ),
           _heading('Local'),
           for (final GitLocalBranch branch in list.local) _localTile(branch),
           if (list.remote.isNotEmpty) _heading('Remote tracking'),
@@ -471,10 +560,23 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
               leading: const Icon(Icons.cloud_outlined),
               title: Text(remote.name),
               subtitle: Text('${_short(remote.id)} ${remote.summary}'),
-              trailing: IconButton(
-                tooltip: 'Check out ${remote.name}',
-                icon: const Icon(Icons.download_outlined),
-                onPressed: _busy ? null : () => _track(remote),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_canMerge)
+                    IconButton(
+                      tooltip: 'Fetch and merge ${remote.name}',
+                      icon: const Icon(Icons.merge),
+                      onPressed: _busy
+                          ? null
+                          : () => _mergeFrom(remote.name, fetch: remote),
+                    ),
+                  IconButton(
+                    tooltip: 'Check out ${remote.name}',
+                    icon: const Icon(Icons.download_outlined),
+                    onPressed: _busy ? null : () => _track(remote),
+                  ),
+                ],
               ),
             ),
         ],

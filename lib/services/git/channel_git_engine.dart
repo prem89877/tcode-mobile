@@ -12,10 +12,12 @@ import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
+import 'package:pocket_code/services/git/git_merge.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 
 class ChannelGitEngine
-    implements GitEngine, GitCloneEngine, GitRemoteEngine, GitBranchEngine {
+    implements GitEngine, GitCloneEngine, GitRemoteEngine, GitBranchEngine,
+        GitMergeEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
     this.allowLocalSources = false,
@@ -335,6 +337,66 @@ class ChannelGitEngine
     return GitBranchUpdate.values.asNameMap()[answer] ??
         (throw _unexpected(path));
   }
+
+  @override
+  Future<GitMergeResult> merge(
+    String path,
+    String ref, {
+    GitMergeMode mode = GitMergeMode.auto,
+    CancellationToken? cancellation,
+  }) async {
+    cancellation?.throwIfCancelled(path: path);
+    final String id = 'merge-${++_lastId}';
+    final Timer? poll = _watch(cancellation, id);
+    try {
+      // No cancel check after the answer: the files have already changed.
+      return _mergeResult(
+          await _invoke('merge', path, <String, Object?>{
+            'ref': ref,
+            'mode': mode.name,
+            'id': id,
+          }),
+          path);
+    } finally {
+      poll?.cancel();
+    }
+  }
+
+  @override
+  Future<GitMergeState> mergeState(String path) async {
+    final Map<String, Object?> map =
+        _asMap(await _invoke('mergeState', path), path);
+    return GitMergeState(
+      state: _state(_text(map, 'state', path), path),
+      branch: _optionalText(map, 'branch', path),
+      head: _optionalText(map, 'head', path),
+      mergeHead: _optionalText(map, 'mergeHead', path),
+      message: _optionalText(map, 'message', path),
+      conflicts: _paths(map['conflicts'], path),
+      isValid: map['valid'] == true,
+    );
+  }
+
+  @override
+  Future<GitMergeResult> abortMerge(String path) async =>
+      _mergeResult(await _invoke('abortMerge', path), path);
+
+  GitMergeResult _mergeResult(Object? answer, String path) {
+    final Map<String, Object?> map = _asMap(answer, path);
+    return GitMergeResult(
+      outcome: GitMergeOutcome.values.asNameMap()[map['outcome']] ??
+          (throw _unexpected(path)),
+      head: _optionalText(map, 'head', path),
+      fastForward: map['fastForward'] == true,
+      conflicts: _paths(map['conflicts'], path),
+      reason: _optionalText(map, 'reason', path),
+    );
+  }
+
+  List<String> _paths(Object? value, String path) => switch (value) {
+        final List<Object?> values => values.whereType<String>().toList(),
+        _ => throw _unexpected(path),
+      };
 
   @override
   Future<List<String>> pruneRemote(
