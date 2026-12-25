@@ -153,12 +153,80 @@ abstract interface class GitEngine {
 
   Future<GitStatus> status(String path);
 
+  /// Adds [files] (repository-relative, literal paths) to the index, deletions
+  /// included. Staging a conflicted file marks it resolved.
+  Future<void> stage(String path, List<String> files);
+
+  /// Puts the HEAD version of [files] back in the index. The work tree is not
+  /// touched. Conflicted files are refused.
+  Future<void> unstage(String path, List<String> files);
+
+  /// Stages every change except conflicted files.
+  Future<void> stageAll(String path);
+
+  Future<void> unstageAll(String path);
+
+  /// What this engine can stage.
+  GitStagingCapabilities get stagingCapabilities;
+
   /// Stages every change, deletions included, and commits it.
   Future<GitCommit> commitAll(
     String path, {
     required String message,
     required GitIdentity identity,
   });
+}
+
+enum GitChangeType { added, modified, deleted, renamed, copied, untracked }
+
+/// The names follow JGit's `StageState`.
+enum GitConflictType {
+  bothDeleted,
+  addedByUs,
+  deletedByThem,
+  addedByThem,
+  deletedByUs,
+  bothAdded,
+  bothModified,
+}
+
+/// One path of the status, with its index side and work tree side kept apart.
+@immutable
+class GitFileChange {
+  const GitFileChange({
+    required this.path,
+    this.oldPath,
+    this.staged,
+    this.unstaged,
+    this.conflict,
+  });
+
+  final String path;
+
+  /// The source of a staged rename or copy.
+  final String? oldPath;
+
+  /// HEAD to index.
+  final GitChangeType? staged;
+
+  /// Index to work tree.
+  final GitChangeType? unstaged;
+
+  final GitConflictType? conflict;
+
+  bool get isConflicted => conflict != null;
+}
+
+@immutable
+class GitStagingCapabilities {
+  const GitStagingCapabilities({
+    required this.hunkStaging,
+    this.hunkStagingReason,
+  });
+
+  /// When false, the UI must not offer to stage part of a file.
+  final bool hunkStaging;
+  final String? hunkStagingReason;
 }
 
 /// How the work tree and index differ from the last commit. Paths are relative
@@ -174,6 +242,7 @@ class GitStatus {
     this.missing = const <String>[],
     this.untracked = const <String>[],
     this.conflicting = const <String>[],
+    this.entries = const <GitFileChange>[],
   });
 
   /// The branch name, or the commit id when HEAD is detached.
@@ -197,6 +266,25 @@ class GitStatus {
   final List<String> untracked;
 
   final List<String> conflicting;
+
+  /// One typed entry per changed path, sorted by path. Ignored files are not
+  /// listed.
+  final List<GitFileChange> entries;
+
+  List<GitFileChange> get stagedChanges => <GitFileChange>[
+        for (final GitFileChange c in entries)
+          if (c.staged != null) c,
+      ];
+
+  List<GitFileChange> get unstagedChanges => <GitFileChange>[
+        for (final GitFileChange c in entries)
+          if (c.unstaged != null) c,
+      ];
+
+  List<GitFileChange> get conflicts => <GitFileChange>[
+        for (final GitFileChange c in entries)
+          if (c.isConflicted) c,
+      ];
 
   bool get isClean =>
       added.isEmpty &&

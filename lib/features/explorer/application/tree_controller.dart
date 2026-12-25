@@ -188,6 +188,7 @@ class TreeController extends Notifier<TreeState> {
 
   /// Re-reads a folder from disk, discarding the cache for it.
   Future<void> refresh([TreeRow? row]) async {
+    ref.read(worktreeRevisionProvider).value++;
     if (row == null) {
       _children.clear();
       state = state.copyWith(rows: <TreeRow>[]);
@@ -218,6 +219,7 @@ class TreeController extends Notifier<TreeState> {
   /// A folder that was never expanded has nothing cached to go stale, so this
   /// only re-flattens; the next expand reads the current contents anyway.
   Future<void> refreshFolder(int rootIndex, String folderId) async {
+    ref.read(worktreeRevisionProvider).value++;
     final String key = _key(rootIndex, folderId);
     if (!_children.containsKey(key)) {
       state = state.copyWith(rows: _flatten());

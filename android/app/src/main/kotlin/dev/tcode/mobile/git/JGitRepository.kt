@@ -17,7 +17,7 @@ import java.io.File
 class GitFailure(val code: String, message: String) : Exception(message)
 
 /**
- * Discovery and metadata, plus local init, status and commit. No network, no
+ * Discovery and metadata, plus local init and commit. No network, no
  * credentials, no UI. Cloning is in [JGitClone], remotes in [JGitRemotes].
  */
 object JGitRepository {
@@ -79,21 +79,6 @@ object JGitRepository {
         }
         checkpoint()
         return info
-    }
-
-    fun status(path: String): Map<String, Any?> = open(path).use { git ->
-        excludeAppFolder(git.repository)
-        val status = git.status().call()
-        mapOf(
-            "branch" to git.repository.branch,
-            "added" to status.added.sorted(),
-            "changed" to status.changed.sorted(),
-            "modified" to status.modified.sorted(),
-            "removed" to status.removed.sorted(),
-            "missing" to status.missing.sorted(),
-            "untracked" to status.untracked.sorted(),
-            "conflicting" to status.conflicting.sorted(),
-        )
     }
 
     /** Stages every change, deletions included, and commits it. */

@@ -254,7 +254,70 @@ class ChannelGitEngine
       missing: list('missing'),
       untracked: list('untracked'),
       conflicting: list('conflicting'),
+      entries: switch (map['entries']) {
+        null => const <GitFileChange>[],
+        final List<Object?> values => <GitFileChange>[
+            for (final Object? value in values)
+              _change(_asMap(value, path), path),
+          ],
+        _ => throw _unexpected(path),
+      },
     );
+  }
+
+  GitFileChange _change(Map<String, Object?> map, String path) {
+    final String? conflict = _optionalText(map, 'conflict', path);
+    return GitFileChange(
+      path: _text(map, 'path', path),
+      oldPath: _optionalText(map, 'oldPath', path),
+      staged: _changeType(_optionalText(map, 'staged', path), path),
+      unstaged: _changeType(_optionalText(map, 'unstaged', path), path),
+      conflict: conflict == null ? null : _conflictType(conflict, path),
+    );
+  }
+
+  GitChangeType? _changeType(String? name, String path) => name == null
+      ? null
+      : GitChangeType.values.asNameMap()[name] ?? (throw _unexpected(path));
+
+  GitConflictType _conflictType(String name, String path) => switch (name) {
+        'BOTH_DELETED' => GitConflictType.bothDeleted,
+        'ADDED_BY_US' => GitConflictType.addedByUs,
+        'DELETED_BY_THEM' => GitConflictType.deletedByThem,
+        'ADDED_BY_THEM' => GitConflictType.addedByThem,
+        'DELETED_BY_US' => GitConflictType.deletedByUs,
+        'BOTH_ADDED' => GitConflictType.bothAdded,
+        'BOTH_MODIFIED' => GitConflictType.bothModified,
+        _ => throw _unexpected(path),
+      };
+
+  @override
+  GitStagingCapabilities get stagingCapabilities =>
+      const GitStagingCapabilities(
+        hunkStaging: false,
+        hunkStagingReason:
+            'The Git engine can only stage whole files. Staging single hunks '
+            'is not supported.',
+      );
+
+  @override
+  Future<void> stage(String path, List<String> files) async {
+    await _invoke('stage', path, <String, Object?>{'files': files});
+  }
+
+  @override
+  Future<void> unstage(String path, List<String> files) async {
+    await _invoke('unstage', path, <String, Object?>{'files': files});
+  }
+
+  @override
+  Future<void> stageAll(String path) async {
+    await _invoke('stageAll', path);
+  }
+
+  @override
+  Future<void> unstageAll(String path) async {
+    await _invoke('unstageAll', path);
   }
 
   @override

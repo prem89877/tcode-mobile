@@ -87,7 +87,23 @@ class GitPlugin(
                 clone(call, path, id, cancelled)
                 null
             }
-            "status" -> JGitRepository.status(path)
+            "status" -> JGitIndex.status(path)
+            "stage" -> {
+                JGitIndex.stage(path, files(call))
+                null
+            }
+            "unstage" -> {
+                JGitIndex.unstage(path, files(call))
+                null
+            }
+            "stageAll" -> {
+                JGitIndex.stageAll(path)
+                null
+            }
+            "unstageAll" -> {
+                JGitIndex.unstageAll(path)
+                null
+            }
             "remotes" -> JGitRemotes.list(path)
             "addRemote" -> {
                 JGitRemotes.add(path, text(call, "name"), text(call, "url"),
@@ -165,6 +181,9 @@ class GitPlugin(
 
     private fun text(call: MethodCall, key: String): String = call.argument<String>(key).orEmpty()
 
+    private fun files(call: MethodCall): List<String> =
+        call.argument<List<String>>("files").orEmpty()
+
     private fun allowLocal(call: MethodCall): Boolean =
         debuggable && call.argument<Boolean>("allowLocal") == true
 
@@ -203,7 +222,7 @@ class GitPlugin(
         const val CHANNEL = "dev.tcode.mobile/git"
         private val NETWORK = setOf("clone", "fetch", "push")
         private val METHODS = NETWORK + setOf(
-            "init", "discover", "status", "commitAll", "remotes", "addRemote",
+            "init", "discover", "status", "commitAll", "stage", "unstage", "stageAll", "unstageAll", "remotes", "addRemote",
             "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",
         )
     }

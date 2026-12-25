@@ -122,6 +122,14 @@ final Provider<CommandRegistry> commandRegistryProvider =
 final Provider<GitEngine> gitEngineProvider =
     Provider<GitEngine>((Ref ref) => const ChannelGitEngine());
 
+/// Counts changes to workspace folders, so that Git status knows to rescan.
+final Provider<ValueNotifier<int>> worktreeRevisionProvider =
+    Provider<ValueNotifier<int>>((Ref ref) {
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+  ref.onDispose(revision.dispose);
+  return revision;
+});
+
 /// The saved account tokens, as Git sign-ins.
 final Provider<GitCredentialSource> gitCredentialSourceProvider =
     Provider<GitCredentialSource>(

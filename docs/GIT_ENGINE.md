@@ -343,3 +343,37 @@ No test signs in to the real GitHub or GitLab.
 
 **Not supported.** Pull and merge, force push, pushing tags or other branches,
 tokens for other hosts.
+
+## 15. Part 12: status and staging
+
+**Engine calls** (`JGitIndex.kt`): `status()`; `add()` twice, the second with
+`setUpdate(true)` for deletions; `reset().addPath()`; `RenameDetector` over the
+HEAD tree and the index.
+
+**Semantics.** Each entry has a staged side (HEAD to index) and an unstaged
+side (index to work tree). Renames and copies exist only on the staged side, as
+in Git: before staging, a moved file is "deleted" plus "untracked". A copy is
+only reported when its source was removed. Ignored files are not listed or
+added; tracked files stay tracked even if a rule matches them. Paths are
+literal, case-sensitive and relative to the repository.
+
+**Conflicts.** Staging a conflicted file resolves it. Stage all skips
+conflicted files. Unstage refuses them, and unstage all never resets without
+paths, so a merge in progress is kept.
+
+**Safety.** Index operations share one worker thread. Absolute paths, `..`,
+`.git` and linked parents that leave the work tree are refused. No operation
+writes to the work tree.
+
+**Refresh.** `gitStatusProvider` scans while watched: after saves, explorer
+changes and index operations, debounced by 400 ms. Changes made by other apps
+in collapsed folders appear at the next refresh.
+
+**Hunk staging: not supported.** JGit has no partial add. Building blobs from
+patches by hand needs the diff viewer and careful line-ending handling.
+`GitEngine.stagingCapabilities.hunkStaging` is false.
+
+**Tests.** `test/services/git/git_status_test.dart` and, with real
+repositories, `integration_test/git_status_test.dart`.
+
+**Remaining.** The Source Control screen and the diff viewer.

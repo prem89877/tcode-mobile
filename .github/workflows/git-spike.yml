@@ -47,15 +47,15 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          script: (timeout 900 flutter test integration_test/git_engine_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_clone_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_remote_test.dart --flavor full -d emulator-5554 -r expanded) > spike.log 2>&1 || (cat spike.log; exit 1)
+          script: (timeout 900 flutter test integration_test/git_engine_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_clone_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_remote_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_status_test.dart --flavor full -d emulator-5554 -r expanded) > spike.log 2>&1 || (cat spike.log; exit 1)
 
       - name: Report result
         if: always()
         shell: bash
         run: |
           [ -f spike.log ] || exit 0
-          # One "All tests passed" for each of the three test files.
-          if [ "$(grep -c 'All tests passed' spike.log)" -ge 3 ]; then
+          # One "All tests passed" for each of the four test files.
+          if [ "$(grep -c 'All tests passed' spike.log)" -ge 4 ]; then
             echo "::notice title=API ${{ matrix.api }}::$(grep 'All tests passed' spike.log | tail -1)"
           else
             msg=$(grep -E -A8 'What went wrong|^e: |Expected:|Actual:|Failure|Exception|\[E\]' spike.log | head -50)

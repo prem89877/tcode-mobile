@@ -10,6 +10,10 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Git status and staging** (engine only, no Source Control screen yet):
+  typed status with staged and unstaged changes apart, renames, copies and
+  conflicts; stage and unstage one file or all. Staging single hunks is not
+  supported.
 - **Git remotes**: list, add, edit, rename and remove remotes, choose the
   upstream and default push remote, fetch and push over HTTPS. Private GitHub
   and GitLab repositories use the token saved under Settings, Accounts, which
