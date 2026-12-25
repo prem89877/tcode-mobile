@@ -13,14 +13,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * The method channel in front of [JGitRepository].
  *
- * Every operation runs on one background thread, so two Git operations can
- * never race for `index.lock`, and none of them blocks the UI thread. `cancel`
+ * Local operations run on one background thread, so two of them can never
+ * race for `index.lock`. Clones have their own thread, so a slow download does
+ * not hold up the rest; each works in a folder nothing else uses. `cancel`
  * is answered on the main thread, so it reaches an operation that is queued or
  * running.
  */
-class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHandler {
+class GitPlugin(
+    private val channel: MethodChannel,
+    private val debuggable: Boolean = false,
+) : MethodChannel.MethodCallHandler {
 
     private val worker = Executors.newSingleThreadExecutor()
+    private val cloneWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val cancellable = ConcurrentHashMap<String, AtomicBoolean>()
 
@@ -47,7 +52,7 @@ class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHa
         val id = call.argument<String>("id")
         val cancelled = AtomicBoolean(false)
         if (id != null) cancellable[id] = cancelled
-        worker.execute {
+        (if (call.method == "clone") cloneWorker else worker).execute {
             try {
                 val value = run(call, path, id, cancelled)
                 main.post { result.success(value) }
@@ -62,8 +67,13 @@ class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHa
         }
     }
 
-    /** Lets a running operation finish and accepts no new ones. */
-    fun dispose() = worker.shutdown()
+    /** Stops what can be stopped and accepts no new operations. */
+    fun dispose() {
+        // A clone nobody is waiting for is stopped and cleaned up.
+        cancellable.values.forEach { it.set(true) }
+        worker.shutdown()
+        cloneWorker.shutdown()
+    }
 
     // A channel reply must never be kotlin.Unit, so void results are null.
     private fun run(call: MethodCall, path: String, id: String?, cancelled: AtomicBoolean): Any? =
@@ -73,6 +83,10 @@ class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHa
                 null
             }
             "discover" -> discover(call, path, id, cancelled)
+            "clone" -> {
+                clone(call, path, id, cancelled)
+                null
+            }
             "status" -> JGitRepository.status(path)
             else -> JGitRepository.commitAll(
                 path,
@@ -103,6 +117,29 @@ class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHa
         }
     }
 
+    private fun clone(call: MethodCall, path: String, id: String?, cancelled: AtomicBoolean) {
+        if (cancelled.get()) throw GitFailure("cancelled", "Cancelled.")
+        JGitClone.clone(
+            url = call.argument<String>("url").orEmpty(),
+            destination = path,
+            username = call.argument<String>("username"),
+            secret = call.argument<String>("secret"),
+            allowLocal = debuggable && call.argument<Boolean>("allowLocal") == true,
+            cancelled = cancelled::get,
+        ) { task, done, total ->
+            if (id != null) {
+                val update = mapOf(
+                    "id" to id,
+                    "stage" to "cloning",
+                    "task" to task,
+                    "done" to done,
+                    "total" to total,
+                )
+                main.post { channel.invokeMethod("progress", update) }
+            }
+        }
+    }
+
     private fun describe(error: Throwable): Pair<String, String> {
         if (error is GitFailure) return error.code to error.message.orEmpty()
         val causes = generateSequence(error) { it.cause }.take(8).toList()
@@ -116,6 +153,6 @@ class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHa
 
     companion object {
         const val CHANNEL = "dev.tcode.mobile/git"
-        private val METHODS = setOf("init", "discover", "status", "commitAll")
+        private val METHODS = setOf("init", "clone", "discover", "status", "commitAll")
     }
 }

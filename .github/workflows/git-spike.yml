@@ -47,7 +47,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
-          script: timeout 900 flutter test integration_test/git_engine_test.dart --flavor full -d emulator-5554 -r expanded > spike.log 2>&1 || (cat spike.log; exit 1)
+          script: (timeout 900 flutter test integration_test/git_engine_test.dart --flavor full -d emulator-5554 -r expanded && timeout 900 flutter test integration_test/git_clone_test.dart --flavor full -d emulator-5554 -r expanded) > spike.log 2>&1 || (cat spike.log; exit 1)
 
       - name: Report result
         if: always()

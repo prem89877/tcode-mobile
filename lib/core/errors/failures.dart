@@ -258,6 +258,26 @@ class RepositoryLockedFailure extends AppFailure {
         );
 }
 
+/// The connection to a Git server could not be made or was lost.
+class NetworkFailure extends AppFailure {
+  const NetworkFailure({super.path, super.cause})
+      : super(
+          message: 'The connection failed',
+          hint: 'Check the address and your internet connection, then try '
+              'again.',
+        );
+}
+
+/// A Git server would not hand over a repository without a sign-in.
+class GitAuthRequiredFailure extends AppFailure {
+  const GitAuthRequiredFailure({super.path, super.cause})
+      : super(
+          message: 'That repository needs a sign-in',
+          hint: 'It is private, or the address is wrong. Cloning private '
+              'repositories is not supported yet.',
+        );
+}
+
 /// Last resort. Still carries the real underlying error rather than hiding it.
 class UnknownFailure extends AppFailure {
   const UnknownFailure({required String detail, super.path, super.cause})

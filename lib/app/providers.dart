@@ -25,6 +25,7 @@ import 'package:pocket_code/data/repositories/snippets_repository.dart';
 import 'package:pocket_code/data/repositories/support_storage.dart';
 import 'package:pocket_code/services/commands/command_registry.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
+import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_repository_service.dart';
 
@@ -117,6 +118,12 @@ final Provider<CommandRegistry> commandRegistryProvider =
 /// The local Git engine. Tests override it with a fake.
 final Provider<GitEngine> gitEngineProvider =
     Provider<GitEngine>((Ref ref) => const ChannelGitEngine());
+
+/// Clones repositories. Part 11 replaces the anonymous credential source.
+final Provider<GitCloneService> gitCloneServiceProvider =
+    Provider<GitCloneService>(
+  (Ref ref) => const GitCloneService(ChannelGitEngine()),
+);
 
 /// Opens the repository of a workspace folder.
 final Provider<GitRepositoryService> gitRepositoryServiceProvider =

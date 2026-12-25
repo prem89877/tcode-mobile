@@ -31,6 +31,7 @@ import 'package:pocket_code/features/editor/presentation/toolbars/accessory_bar.
 import 'package:pocket_code/features/editor/presentation/toolbars/bottom_toolbar.dart';
 import 'package:pocket_code/features/explorer/application/tree_controller.dart';
 import 'package:pocket_code/features/explorer/presentation/explorer_panel.dart';
+import 'package:pocket_code/features/git/presentation/git_project_actions.dart';
 import 'package:pocket_code/features/history/application/history_controller.dart';
 import 'package:pocket_code/features/runner/application/run_session.dart';
 import 'package:pocket_code/features/runner/presentation/run_pane.dart';
@@ -117,6 +118,8 @@ class _EditorShellState extends ConsumerState<EditorShell>
               showFileHistory: openFileHistory,
               proposeChanges: proposeWorkspaceChanges,
               exportProject: () => runProjectExport(context, ref),
+              cloneRepository: () => runGitClone(context, ref),
+              initRepository: () => runGitInit(context, ref),
             ),
           ),
         );

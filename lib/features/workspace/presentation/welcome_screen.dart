@@ -1,6 +1,7 @@
 /// Shown when no workspace is open.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/core/constants/app_info.dart';
@@ -8,6 +9,7 @@ import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/core/theme/app_color_tokens.dart';
 import 'package:pocket_code/data/models/file_node.dart';
 import 'package:pocket_code/features/accounts/application/accounts_controller.dart';
+import 'package:pocket_code/features/git/presentation/git_project_actions.dart';
 import 'package:pocket_code/features/repo/application/download_repo.dart';
 import 'package:pocket_code/features/repo/presentation/download_repo_dialog.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
@@ -220,6 +222,21 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                     icon: const Icon(Icons.cloud_download_outlined, size: 18),
                     label: const Text('Download a repository…'),
                   ),
+
+                  // Android with network access only.
+                  if (!kIsWeb &&
+                      ref.watch(httpTransportProvider).isAvailable) ...<Widget>[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed:
+                          _busy ? null : () => runGitClone(context, ref),
+                      icon: const Icon(
+                        Icons.download_for_offline_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('Clone a repository…'),
+                    ),
+                  ],
 
                   if (!canPick) ...<Widget>[
                     const SizedBox(height: 12),

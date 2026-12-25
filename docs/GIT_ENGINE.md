@@ -250,3 +250,46 @@ feature code
   are not checked here.
 
 New failures: `CorruptRepositoryFailure`, `OutsideWorkspaceFailure`.
+
+## 13. Part 10: init, clone and worktree storage
+
+**Where repositories live.** Clones and new repositories are folders in the
+app's Projects folder (`io`), opened as ordinary workspaces, so the editor,
+explorer and search work on them directly with the repository's own layout.
+
+**Commands.** "Clone repository" (also on the welcome screen) and "Initialize
+Git repository". Both use `lib/features/git/`.
+
+**SAF folders.** Init offers a one-way copy into Projects. Nothing is written
+back; use Export Complete Project to take files out. This replaces nothing in
+the original folder. Uninstalling the app deletes app-private repositories.
+
+**Clone.** HTTPS only (debug builds also accept a folder path, for tests). The
+repository is built in `.tcode-clone-*` beside the destination and renamed into
+place on success. Failure and cancel delete it; one left by a killed app is
+removed by the next clone into the same folder. An existing non-empty
+destination is refused. Full history and all branches' objects are fetched.
+
+**Symbolic links** are checked out as plain files, so a repository cannot point
+outside its folder.
+
+**Large repositories.** Objects stay in packs on disk. The pack window cache is
+16 MB, delta cache 8 MB, and files over 8 MB are streamed. Memory use on very
+large repositories has not been measured on a phone.
+
+**Credentials.** `GitCredentialSource` is the seam for Part 11; the default is
+anonymous. The engine gives a credential only to the HTTPS host that was typed.
+No test covers that path yet.
+
+**Errors.** `network`, `authRequired`, `repositoryNotFound`, `storageFull`,
+`alreadyExists`, `invalidUrl` and `cancelled` map to typed failures.
+
+**Cancel** is checked between objects and files. A blocked network read ends at
+the 30 second timeout.
+
+**Not supported.** Shallow and partial clone (JGit 5.13 has neither),
+submodules, LFS, SSH, private repositories, choosing a branch, background
+clone (there is no foreground service, so keep the app open).
+
+**Permissions.** Unchanged. The `full` flavour already has network access; the
+`play` flavour has none and does not offer clone.

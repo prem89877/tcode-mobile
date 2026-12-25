@@ -119,6 +119,8 @@ Future<CommandRegistry> _pump(
                   showFileHistory: nothing,
                   proposeChanges: nothing,
                   exportProject: () => runProjectExport(context, ref),
+                  cloneRepository: () async {},
+                  initRepository: () async {},
                 ),
               ),
             );

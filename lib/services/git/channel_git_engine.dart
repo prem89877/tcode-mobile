@@ -9,14 +9,22 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
+import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 
-class ChannelGitEngine implements GitEngine {
+class ChannelGitEngine implements GitEngine, GitCloneEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
+    this.allowLocalSources = false,
   ]);
 
   final MethodChannel channel;
+
+  /// Lets a folder path be cloned. For tests; release builds ignore it.
+  final bool allowLocalSources;
+
+  static final Map<String, GitCloneProgressCallback> _cloneListeners =
+      <String, GitCloneProgressCallback>{};
 
   /// Who is listening for the progress of each running operation.
   static final Map<String, GitProgressCallback> _listeners =
@@ -32,6 +40,51 @@ class ChannelGitEngine implements GitEngine {
   }
 
   @override
+  Future<void> clone(
+    String url,
+    String destination, {
+    GitCredential? credential,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    cancellation?.throwIfCancelled(path: destination);
+    final String id = 'clone-${++_lastId}';
+    if (onProgress != null) {
+      _cloneListeners[id] = onProgress;
+      channel.setMethodCallHandler(_onEngineCall);
+    }
+    final Timer? poll = _watch(cancellation, id);
+    try {
+      // No cancel check after the answer: a clone that finished is on disk,
+      // and saying otherwise would be untrue.
+      await _invoke('clone', destination, <String, Object?>{
+        'url': url,
+        'id': id,
+        if (allowLocalSources) 'allowLocal': true,
+        if (credential != null) ...<String, Object?>{
+          'username': credential.username,
+          'secret': credential.secret,
+        },
+      });
+    } finally {
+      poll?.cancel();
+      _cloneListeners.remove(id);
+    }
+  }
+
+  Timer? _watch(CancellationToken? cancellation, String id) {
+    if (cancellation == null) {
+      return null;
+    }
+    return Timer.periodic(_cancelPoll, (Timer timer) {
+      if (cancellation.isCancelled) {
+        timer.cancel();
+        unawaited(_cancel(id));
+      }
+    });
+  }
+
+  @override
   Future<GitDiscovery> discover(
     String folder, {
     required String boundary,
@@ -44,15 +97,7 @@ class ChannelGitEngine implements GitEngine {
       _listeners[id] = onProgress;
       channel.setMethodCallHandler(_onEngineCall);
     }
-    Timer? poll;
-    if (cancellation != null) {
-      poll = Timer.periodic(_cancelPoll, (Timer timer) {
-        if (cancellation.isCancelled) {
-          timer.cancel();
-          unawaited(_cancel(id));
-        }
-      });
-    }
+    final Timer? poll = _watch(cancellation, id);
     try {
       final Object? answer = await _invoke('discover', folder, <String, Object?>{
         'boundary': boundary,
@@ -112,6 +157,16 @@ class ChannelGitEngine implements GitEngine {
   static Future<Object?> _onEngineCall(MethodCall call) async {
     final Object? arguments = call.arguments;
     if (call.method != 'progress' || arguments is! Map<Object?, Object?>) {
+      return null;
+    }
+    if (arguments['stage'] == 'cloning') {
+      _cloneListeners[arguments['id']]?.call(
+        GitCloneProgress(
+          task: '${arguments['task']}',
+          completed: arguments['done'] as int? ?? 0,
+          total: arguments['total'] as int? ?? 0,
+        ),
+      );
       return null;
     }
     final GitStage? stage = GitStage.values.asNameMap()[arguments['stage']];
@@ -209,6 +264,11 @@ class ChannelGitEngine implements GitEngine {
       'corrupt' => CorruptRepositoryFailure(path: path, cause: e),
       'outsideWorkspace' => OutsideWorkspaceFailure(path: path, cause: e),
       'cancelled' => CancelledFailure(path: path),
+      'network' => NetworkFailure(path: path, cause: e),
+      'authRequired' => GitAuthRequiredFailure(path: path, cause: e),
+      'storageFull' => StorageFullFailure(path: path, cause: e),
+      'repositoryNotFound' => RepositoryNotFoundFailure(path: path, cause: e),
+      'invalidUrl' => InvalidNameFailure(reason: detail, path: path),
       'unsupported' => UnsupportedOperationFailure(what: detail, path: path),
       _ => UnknownFailure(detail: detail, path: path, cause: e),
     };

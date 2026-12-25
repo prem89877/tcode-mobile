@@ -10,6 +10,11 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Clone repository**: copy a public HTTPS Git repository, history included,
+  into the Projects folder, with progress and Cancel. A failed or cancelled
+  clone leaves nothing behind. Not available in the Play build or on the web.
+- **Initialize Git repository**: set up Git in a project folder or create a new
+  one. A folder picked from the device can be copied into the app first.
 - **Import ZIP**, in the explorer's More menu, the empty-space menu and a
   folder's menu. The archive's folder structure is recreated, missing folders
   included. Existing files are never replaced without asking (Replace, Keep

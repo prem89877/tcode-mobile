@@ -46,6 +46,8 @@ class ShellCommandHooks {
     required this.showFileHistory,
     required this.proposeChanges,
     required this.exportProject,
+    required this.cloneRepository,
+    required this.initRepository,
   });
 
   final Future<void> Function() openSettings;
@@ -78,6 +80,12 @@ class ShellCommandHooks {
 
   /// Zips the complete project root; needs a context for its dialogs.
   final Future<void> Function() exportProject;
+
+  /// Clones a repository into Projects and opens it; needs dialogs.
+  final Future<void> Function() cloneRepository;
+
+  /// Makes a Git repository; needs dialogs.
+  final Future<void> Function() initRepository;
 }
 
 /// Builds the catalogue.
@@ -327,6 +335,25 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
           ref.read(workspaceProvider) != null &&
           ref.read(httpTransportProvider).isAvailable,
       handler: hooks.proposeChanges,
+    ),
+    Command(
+      id: 'git.clone',
+      title: 'Clone repository',
+      description: 'Copy a public Git repository, with its history, into '
+          'Projects',
+      category: CommandCategory.workspace,
+      icon: Icons.download_for_offline_outlined,
+      // Offered only where the network exists.
+      isEnabled: () => ref.read(httpTransportProvider).isAvailable,
+      handler: hooks.cloneRepository,
+    ),
+    Command(
+      id: 'git.init',
+      title: 'Initialize Git repository',
+      description: 'Set up Git for this project, or start a new one',
+      category: CommandCategory.workspace,
+      icon: Icons.add_box_outlined,
+      handler: hooks.initRepository,
     ),
     Command(
       id: 'file.localHistory',

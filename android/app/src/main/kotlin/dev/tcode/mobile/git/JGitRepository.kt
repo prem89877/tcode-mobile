@@ -6,6 +6,7 @@ import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.PersonIdent
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.storage.file.WindowCacheConfig
 import org.eclipse.jgit.storage.file.FileBasedConfig
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder
 import org.eclipse.jgit.util.FS
@@ -16,8 +17,8 @@ import java.io.File
 class GitFailure(val code: String, message: String) : Exception(message)
 
 /**
- * The only class that knows about JGit: discovery and metadata, plus local
- * init, status and commit. No network, no credentials, no UI.
+ * Discovery and metadata, plus local init, status and commit. No network, no
+ * credentials, no UI. Cloning is in [JGitClone].
  */
 object JGitRepository {
     /** The app's own metadata folder. It must never end up in a commit. */
@@ -30,7 +31,16 @@ object JGitRepository {
         // Android has no system git and no usable user.home. Without this JGit
         // probes for both and tries to write its own config there.
         SystemReader.setInstance(IsolatedSystemReader(SystemReader.getInstance()))
+        // Keeps pack data and large files out of a phone's small Java heap.
+        WindowCacheConfig().apply {
+            packedGitLimit = 16L * 1024 * 1024
+            deltaBaseCacheLimit = 8 * 1024 * 1024
+            streamFileThreshold = 8 * 1024 * 1024
+        }.install()
     }
+
+    /** Runs the setup above before JGit is used from elsewhere. */
+    fun prepare() = Unit
 
     fun init(path: String) {
         val folder = workTree(path)
@@ -218,7 +228,7 @@ object JGitRepository {
         return folder
     }
 
-    private fun excludeAppFolder(repository: Repository) {
+    internal fun excludeAppFolder(repository: Repository) {
         val info = File(repository.directory, "info")
         info.mkdirs()
         val exclude = File(info, "exclude")
@@ -242,7 +252,10 @@ object JGitRepository {
 
         override fun openSystemConfig(parent: Config?, fs: FS): FileBasedConfig = EmptyConfig(parent, fs)
 
-        override fun openUserConfig(parent: Config?, fs: FS): FileBasedConfig = EmptyConfig(parent, fs)
+        // A repository's links must not lead outside it, so they are checked
+        // out as plain files.
+        override fun openUserConfig(parent: Config?, fs: FS): FileBasedConfig =
+            EmptyConfig(parent, fs).apply { setString("core", null, "symlinks", "false") }
 
         override fun openJGitConfig(parent: Config?, fs: FS): FileBasedConfig = EmptyConfig(parent, fs)
     }
