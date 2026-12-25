@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -105,9 +106,220 @@ void main() {
     expect((await engine.status(folder.path)).isClean, isTrue);
   });
 
+  Future<GitDiscovery> discover([String? from, String? boundary]) =>
+      engine.discover(from ?? folder.path, boundary: boundary ?? folder.path);
+
+  Future<GitRepositoryInfo> open([String? from]) async =>
+      ((await discover(from)) as GitRepositoryFound).repository;
+
+  String real(String path) => Directory(path).resolveSymbolicLinksSync();
+
+  Future<String> repositoryWithCommit() async {
+    write('a.txt', 'one\n');
+    await engine.init(folder.path);
+    return (await commit('First')).id;
+  }
+
+  testWidgets('discovers from a nested folder and reads metadata', (
+    WidgetTester tester,
+  ) async {
+    final String id = await repositoryWithCommit();
+    write('src/deep/b.txt', 'two\n');
+    File('${folder.path}/.git/config').writeAsStringSync(
+      '[remote "origin"]\n'
+      '\turl = https://user:secret@example.invalid/a.git\n'
+      '\tpushurl = git@example.invalid:a.git\n',
+      mode: FileMode.append,
+    );
+    final List<GitStage> stages = <GitStage>[];
+
+    final GitDiscovery found = await engine.discover(
+      '${folder.path}/src/deep',
+      boundary: folder.path,
+      onProgress: (GitProgress p) => stages.add(p.stage),
+    );
+    final GitRepositoryInfo info = (found as GitRepositoryFound).repository;
+
+    expect(info.identity.workTree, real(folder.path));
+    expect(info.identity.gitDir, real('${folder.path}/.git'));
+    expect(info.branch, 'main');
+    expect(info.headCommit, id);
+    expect(info.headSummary, 'First');
+    expect(info.state, GitRepositoryState.clean);
+    expect(info.remotes.single.url, 'https://example.invalid/a.git');
+    expect(info.remotes.single.pushUrl, 'git@example.invalid:a.git');
+    expect(stages, GitStage.values);
+  });
+
+  testWidgets('no repository, unborn, detached and merging', (
+    WidgetTester tester,
+  ) async {
+    expect(await discover(), isA<GitNoRepository>());
+
+    await engine.init(folder.path);
+    expect((await open()).hasCommits, isFalse);
+    expect((await open()).branch, 'main');
+
+    write('a.txt', 'one\n');
+    final String id = (await commit('First')).id;
+    File('${folder.path}/.git/MERGE_HEAD').writeAsStringSync('$id\n');
+    expect((await open()).state, GitRepositoryState.merging);
+    File('${folder.path}/.git/MERGE_HEAD').deleteSync();
+
+    File('${folder.path}/.git/HEAD').writeAsStringSync('$id\n');
+    final GitRepositoryInfo detached = await open();
+    expect(detached.isDetached, isTrue);
+    expect(detached.headCommit, id);
+  });
+
+  testWidgets('damaged metadata is reported, not skipped', (
+    WidgetTester tester,
+  ) async {
+    await repositoryWithCommit();
+    final File head = File('${folder.path}/.git/HEAD');
+    final String good = head.readAsStringSync();
+
+    Future<void> expectCorrupt() => expectLater(
+          discover(),
+          throwsA(isA<CorruptRepositoryFailure>()),
+        );
+
+    head.writeAsStringSync('nonsense\n');
+    await expectCorrupt();
+    head.writeAsStringSync('${'1' * 40}\n'); // no such commit
+    await expectCorrupt();
+    head.deleteSync();
+    await expectCorrupt();
+    head.writeAsStringSync(good);
+
+    File('${folder.path}/.git/config').writeAsStringSync('[core\n');
+    await expectCorrupt();
+  });
+
+  testWidgets('a gitfile inside the workspace is followed', (
+    WidgetTester tester,
+  ) async {
+    write('project/a.txt', 'one\n');
+    final String project = '${folder.path}/project';
+    await engine.init(project);
+    await Directory('$project/.git').rename('${folder.path}/store');
+    write('project/.git', 'gitdir: ../store\n');
+
+    final GitRepositoryInfo info = await open(project);
+    expect(info.identity.gitDir, real('${folder.path}/store'));
+    expect(info.identity.workTree, real(project));
+
+    // The same repository with only the project open is out of reach.
+    await expectLater(
+      discover(project, project),
+      throwsA(isA<OutsideWorkspaceFailure>()),
+    );
+
+    write('store/commondir', '..\n');
+    await expectLater(
+      discover(project),
+      throwsA(isA<UnsupportedOperationFailure>()),
+    );
+  });
+
+  testWidgets('nothing outside the workspace is followed', (
+    WidgetTester tester,
+  ) async {
+    await repositoryWithCommit();
+    final String inner = '${folder.path}/inner';
+    Directory(inner).createSync();
+
+    // The repository above the workspace is not looked for.
+    expect(await discover(inner, inner), isA<GitNoRepository>());
+    await expectLater(
+      discover('$inner/../..', inner),
+      throwsA(isA<OutsideWorkspaceFailure>()),
+    );
+
+    Link('$inner/.git').createSync('${folder.path}/.git');
+    await expectLater(
+      discover(inner, inner),
+      throwsA(isA<OutsideWorkspaceFailure>()),
+    );
+    Link('$inner/.git').deleteSync();
+
+    final File config = File('${folder.path}/.git/config');
+    final String good = config.readAsStringSync();
+    config.writeAsStringSync('$good[include]\n\tpath = /sdcard/x\n');
+    await expectLater(
+      discover(),
+      throwsA(isA<UnsupportedOperationFailure>()),
+    );
+    config.writeAsStringSync('$good[core]\n\tworktree = /sdcard\n');
+    await expectLater(
+      discover(),
+      throwsA(isA<UnsupportedOperationFailure>()),
+    );
+    config.writeAsStringSync(good);
+
+    Link('${folder.path}/.git/refs/heads/out').createSync('/system');
+    await expectLater(discover(), throwsA(isA<OutsideWorkspaceFailure>()));
+    await expectLater(
+      engine.status(folder.path),
+      throwsA(isA<OutsideWorkspaceFailure>()),
+    );
+  });
+
+  testWidgets('unreadable storage is a permission failure', (
+    WidgetTester tester,
+  ) async {
+    await repositoryWithCommit();
+    final String gitDir = '${folder.path}/.git';
+    try {
+      await Process.run('chmod', <String>['000', gitDir]);
+      await expectLater(discover(), throwsA(isA<PermissionDeniedFailure>()));
+    } finally {
+      await Process.run('chmod', <String>['700', gitDir]);
+    }
+    await expectLater(
+      discover('${folder.path}/missing'),
+      throwsA(isA<NotFoundFailure>()),
+    );
+  });
+
+  testWidgets('a queued discovery can be cancelled', (
+    WidgetTester tester,
+  ) async {
+    for (int i = 0; i < 600; i++) {
+      write('many/$i.txt', '$i\n');
+    }
+    await engine.init(folder.path);
+    const MethodChannel channel = MethodChannel('dev.tcode.mobile/git');
+
+    // The commit keeps the one worker busy while the cancel arrives.
+    final Future<GitCommit> busy = commit('Many');
+    final Future<Object?> queued = channel.invokeMethod<Object?>(
+      'discover',
+      <String, Object?>{
+        'path': folder.path,
+        'boundary': folder.path,
+        'id': 'test',
+      },
+    );
+    final Future<void> cancelled = expectLater(
+      queued,
+      throwsA(
+        isA<PlatformException>()
+            .having((PlatformException e) => e.code, 'code', 'cancelled'),
+      ),
+    );
+    await channel.invokeMethod<void>('cancel', <String, Object?>{'id': 'test'});
+    await cancelled;
+    await busy;
+  });
+
   testWidgets('a SAF URI is refused', (WidgetTester tester) async {
     await expectLater(
       engine.status('content://com.android.externalstorage.documents/tree/x'),
+      throwsA(isA<UnsupportedOperationFailure>()),
+    );
+    await expectLater(
+      discover('content://x/tree/y', 'content://x/tree/y'),
       throwsA(isA<UnsupportedOperationFailure>()),
     );
   });

@@ -4,8 +4,11 @@
 /// [UnsupportedOperationFailure].
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:pocket_code/core/errors/failures.dart';
+import 'package:pocket_code/services/filesystem/cancellation.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 
 class ChannelGitEngine implements GitEngine {
@@ -15,9 +18,56 @@ class ChannelGitEngine implements GitEngine {
 
   final MethodChannel channel;
 
+  /// Who is listening for the progress of each running operation.
+  static final Map<String, GitProgressCallback> _listeners =
+      <String, GitProgressCallback>{};
+  static int _lastId = 0;
+
+  /// How often a [CancellationToken] is looked at while the engine works.
+  static const Duration _cancelPoll = Duration(milliseconds: 20);
+
   @override
   Future<void> init(String path) async {
     await _invoke('init', path);
+  }
+
+  @override
+  Future<GitDiscovery> discover(
+    String folder, {
+    required String boundary,
+    CancellationToken? cancellation,
+    GitProgressCallback? onProgress,
+  }) async {
+    cancellation?.throwIfCancelled(path: folder);
+    final String id = 'discover-${++_lastId}';
+    if (onProgress != null) {
+      _listeners[id] = onProgress;
+      channel.setMethodCallHandler(_onEngineCall);
+    }
+    Timer? poll;
+    if (cancellation != null) {
+      poll = Timer.periodic(_cancelPoll, (Timer timer) {
+        if (cancellation.isCancelled) {
+          timer.cancel();
+          unawaited(_cancel(id));
+        }
+      });
+    }
+    try {
+      final Object? answer = await _invoke('discover', folder, <String, Object?>{
+        'boundary': boundary,
+        'id': id,
+      });
+      // An answer that arrives after a cancel is not wanted.
+      cancellation?.throwIfCancelled(path: folder);
+      if (answer == null) {
+        return const GitNoRepository();
+      }
+      return GitRepositoryFound(_info(_asMap(answer, folder), folder));
+    } finally {
+      poll?.cancel();
+      _listeners.remove(id);
+    }
   }
 
   @override
@@ -59,6 +109,73 @@ class ChannelGitEngine implements GitEngine {
     );
   }
 
+  static Future<Object?> _onEngineCall(MethodCall call) async {
+    final Object? arguments = call.arguments;
+    if (call.method != 'progress' || arguments is! Map<Object?, Object?>) {
+      return null;
+    }
+    final GitStage? stage = GitStage.values.asNameMap()[arguments['stage']];
+    if (stage != null) {
+      _listeners[arguments['id']]?.call(GitProgress(stage));
+    }
+    return null;
+  }
+
+  Future<void> _cancel(String id) async {
+    try {
+      await channel.invokeMethod<void>('cancel', <String, Object?>{'id': id});
+    } on PlatformException {
+      // The operation finishes and its answer is thrown away.
+    } on MissingPluginException {
+      // Same: there is nothing to stop.
+    }
+  }
+
+  GitRepositoryInfo _info(Map<String, Object?> map, String path) {
+    final Object? remotes = map['remotes'];
+    if (remotes is! List<Object?>) {
+      throw _unexpected(path);
+    }
+    final bool detached = map['detached'] == true;
+    return GitRepositoryInfo(
+      identity: GitRepositoryIdentity(
+        workTree: _text(map, 'workTree', path),
+        gitDir: _text(map, 'gitDir', path),
+      ),
+      state: _state(_text(map, 'state', path), path),
+      branch: detached ? null : _text(map, 'branch', path),
+      headCommit: _optionalText(map, 'head', path),
+      headSummary: _optionalText(map, 'headSummary', path),
+      remotes: <GitRemote>[
+        for (final Object? entry in remotes) _remote(_asMap(entry, path), path),
+      ],
+    );
+  }
+
+  GitRemote _remote(Map<String, Object?> map, String path) => GitRemote(
+        name: _text(map, 'name', path),
+        url: _optionalText(map, 'url', path),
+        pushUrl: _optionalText(map, 'pushUrl', path),
+      );
+
+  /// The names are those of JGit's `RepositoryState`.
+  GitRepositoryState _state(String name, String path) => switch (name) {
+        'SAFE' => GitRepositoryState.clean,
+        'MERGING' || 'MERGING_RESOLVED' => GitRepositoryState.merging,
+        'REBASING' ||
+        'REBASING_REBASING' ||
+        'REBASING_MERGE' ||
+        'REBASING_INTERACTIVE' =>
+          GitRepositoryState.rebasing,
+        'CHERRY_PICKING' ||
+        'CHERRY_PICKING_RESOLVED' =>
+          GitRepositoryState.cherryPicking,
+        'REVERTING' || 'REVERTING_RESOLVED' => GitRepositoryState.reverting,
+        'BISECTING' => GitRepositoryState.bisecting,
+        'APPLY' => GitRepositoryState.applyingPatches,
+        _ => throw _unexpected(path),
+      };
+
   Future<Object?> _invoke(
     String method,
     String path, [
@@ -89,6 +206,9 @@ class ChannelGitEngine implements GitEngine {
       'locked' => RepositoryLockedFailure(path: path, cause: e),
       'permission' => PermissionDeniedFailure(path: path, cause: e),
       'invalidPath' => NotFoundFailure(path: path, cause: e),
+      'corrupt' => CorruptRepositoryFailure(path: path, cause: e),
+      'outsideWorkspace' => OutsideWorkspaceFailure(path: path, cause: e),
+      'cancelled' => CancelledFailure(path: path),
       'unsupported' => UnsupportedOperationFailure(what: detail, path: path),
       _ => UnknownFailure(detail: detail, path: path, cause: e),
     };
@@ -111,6 +231,9 @@ class ChannelGitEngine implements GitEngine {
     }
     throw _unexpected(path);
   }
+
+  String? _optionalText(Map<String, Object?> map, String key, String path) =>
+      map[key] == null ? null : _text(map, key, path);
 
   AppFailure _unexpected(String path) => UnknownFailure(
         detail: 'The Git engine sent an answer this app did not expect.',

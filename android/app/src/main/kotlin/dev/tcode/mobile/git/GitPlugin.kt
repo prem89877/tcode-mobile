@@ -6,20 +6,30 @@ import android.os.Looper
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.eclipse.jgit.errors.LockFailedException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The method channel in front of [JGitRepository].
  *
  * Every operation runs on one background thread, so two Git operations can
- * never race for `index.lock`, and none of them blocks the UI thread.
+ * never race for `index.lock`, and none of them blocks the UI thread. `cancel`
+ * is answered on the main thread, so it reaches an operation that is queued or
+ * running.
  */
-class GitPlugin : MethodChannel.MethodCallHandler {
+class GitPlugin(private val channel: MethodChannel) : MethodChannel.MethodCallHandler {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private val cancellable = ConcurrentHashMap<String, AtomicBoolean>()
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "cancel") {
+            call.argument<String>("id")?.let { cancellable[it]?.set(true) }
+            result.success(null)
+            return
+        }
         if (call.method !in METHODS) {
             result.notImplemented()
             return
@@ -34,15 +44,20 @@ class GitPlugin : MethodChannel.MethodCallHandler {
             result.error("invalidArgument", "No folder was given.", null)
             return
         }
+        val id = call.argument<String>("id")
+        val cancelled = AtomicBoolean(false)
+        if (id != null) cancellable[id] = cancelled
         worker.execute {
             try {
-                val value = run(call, path)
+                val value = run(call, path, id, cancelled)
                 main.post { result.success(value) }
             } catch (e: Throwable) {
                 // Throwable on purpose: a missing Android API surfaces as an
                 // Error, and an unanswered call would leave Dart waiting.
                 val (code, message) = describe(e)
                 main.post { result.error(code, message, null) }
+            } finally {
+                if (id != null) cancellable.remove(id)
             }
         }
     }
@@ -51,18 +66,41 @@ class GitPlugin : MethodChannel.MethodCallHandler {
     fun dispose() = worker.shutdown()
 
     // A channel reply must never be kotlin.Unit, so void results are null.
-    private fun run(call: MethodCall, path: String): Any? = when (call.method) {
-        "init" -> {
-            JGitRepository.init(path)
-            null
+    private fun run(call: MethodCall, path: String, id: String?, cancelled: AtomicBoolean): Any? =
+        when (call.method) {
+            "init" -> {
+                JGitRepository.init(path)
+                null
+            }
+            "discover" -> discover(call, path, id, cancelled)
+            "status" -> JGitRepository.status(path)
+            else -> JGitRepository.commitAll(
+                path,
+                call.argument<String>("message").orEmpty(),
+                call.argument<String>("name").orEmpty(),
+                call.argument<String>("email").orEmpty(),
+            )
         }
-        "status" -> JGitRepository.status(path)
-        else -> JGitRepository.commitAll(
-            path,
-            call.argument<String>("message").orEmpty(),
-            call.argument<String>("name").orEmpty(),
-            call.argument<String>("email").orEmpty(),
-        )
+
+    private fun discover(
+        call: MethodCall,
+        path: String,
+        id: String?,
+        cancelled: AtomicBoolean,
+    ): Map<String, Any?>? {
+        val boundary = call.argument<String>("boundary")
+            ?: throw GitFailure("invalidArgument", "No workspace folder was given.")
+        val checkpoint = {
+            if (cancelled.get()) throw GitFailure("cancelled", "Cancelled.")
+        }
+        return JGitRepository.discover(path, boundary, checkpoint) { stage ->
+            checkpoint()
+            if (id != null) {
+                main.post {
+                    channel.invokeMethod("progress", mapOf("id" to id, "stage" to stage))
+                }
+            }
+        }
     }
 
     private fun describe(error: Throwable): Pair<String, String> {
@@ -78,6 +116,6 @@ class GitPlugin : MethodChannel.MethodCallHandler {
 
     companion object {
         const val CHANNEL = "dev.tcode.mobile/git"
-        private val METHODS = setOf("init", "status", "commitAll")
+        private val METHODS = setOf("init", "discover", "status", "commitAll")
     }
 }

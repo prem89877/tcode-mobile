@@ -211,3 +211,42 @@ To repeat the device check:
 ```bash
 flutter test integration_test/git_engine_test.dart --flavor full -d <device>
 ```
+
+## 12. Part 9: discovery and opening
+
+Still no screen or command uses the engine.
+
+```
+feature code
+  -> gitRepositoryServiceProvider          lib/app/providers.dart
+     -> GitRepositoryService.lookUp(root)  SAF and web stop here
+        -> GitEngine.discover(folder, boundary: root)
+           -> GitPlugin.kt -> JGitRepository.discover
+                              -> GitLocator.locate   path checks, plain files
+                              -> FileRepositoryBuilder, Repository.exactRef,
+                                 RevWalk.parseCommit, getRepositoryState,
+                                 remote config
+```
+
+- **Range.** `.git` is looked for in the folder and its parents up to the
+  workspace root. A repository above the opened root is not looked for, so it is
+  reported as "no repository".
+- **Result.** Found, none, or a typed failure. A damaged `.git` is a failure and
+  does not fall through to a parent repository.
+- **Read.** Work tree, Git directory, branch or detached HEAD, HEAD commit and
+  its first line, operation in progress, remotes (URL user info removed).
+  Discovery writes nothing.
+- **Gitfile.** Followed when its target is inside the root. Linked worktrees
+  (`commondir`) are refused: JGit 5.13 does not support them.
+- **Refused.** Links leading outside the root (`.git`, its entries, refs,
+  objects), `include` in the repository config, `core.worktree` elsewhere,
+  object alternates, bare repositories. `status` and `commitAll` apply the same
+  checks to `.git`.
+- **Cancel and progress.** `discover` takes a `CancellationToken`; the channel
+  has `cancel(id)`, and the engine checks it between steps. A single JGit call
+  is not interrupted. Progress is the stage: locating, opening, reading.
+- **Limits.** The checks happen before JGit opens the files; another program
+  changing links in between is not guarded against. Links inside the work tree
+  are not checked here.
+
+New failures: `CorruptRepositoryFailure`, `OutsideWorkspaceFailure`.

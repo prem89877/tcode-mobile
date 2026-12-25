@@ -24,6 +24,9 @@ import 'package:pocket_code/data/repositories/settings_repository.dart';
 import 'package:pocket_code/data/repositories/snippets_repository.dart';
 import 'package:pocket_code/data/repositories/support_storage.dart';
 import 'package:pocket_code/services/commands/command_registry.dart';
+import 'package:pocket_code/services/git/channel_git_engine.dart';
+import 'package:pocket_code/services/git/git_engine.dart';
+import 'package:pocket_code/services/git/git_repository_service.dart';
 
 /// Overridden in `bootstrap.dart`. Reading it without that override is a bug,
 /// and the thrown error says so rather than silently using a stub.
@@ -110,6 +113,16 @@ final Provider<CommandRegistry> commandRegistryProvider =
   ref.onDispose(registry.dispose);
   return registry;
 });
+
+/// The local Git engine. Tests override it with a fake.
+final Provider<GitEngine> gitEngineProvider =
+    Provider<GitEngine>((Ref ref) => const ChannelGitEngine());
+
+/// Opens the repository of a workspace folder.
+final Provider<GitRepositoryService> gitRepositoryServiceProvider =
+    Provider<GitRepositoryService>(
+  (Ref ref) => GitRepositoryService(ref.watch(gitEngineProvider)),
+);
 
 /// Resolves the app theme mode from settings.
 final Provider<ThemeMode> themeModeProvider = Provider<ThemeMode>((Ref ref) {

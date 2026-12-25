@@ -210,6 +210,26 @@ class NotARepositoryFailure extends AppFailure {
         );
 }
 
+/// A `.git` that exists but cannot be read as a repository.
+class CorruptRepositoryFailure extends AppFailure {
+  const CorruptRepositoryFailure({super.path, super.cause})
+      : super(
+          message: 'This Git repository is damaged',
+          hint: 'Something inside .git is missing or unreadable. Restore it '
+              'from a copy, or clone the repository again.',
+        );
+}
+
+/// A repository whose files lead outside the folder that was opened.
+class OutsideWorkspaceFailure extends AppFailure {
+  const OutsideWorkspaceFailure({super.path, super.cause})
+      : super(
+          message: 'This repository reaches outside the open folder',
+          hint: 'A link or setting in it points elsewhere, so it was not '
+              'opened. Open the folder that contains everything it uses.',
+        );
+}
+
 /// A commit was asked for and the work tree matches the last one.
 class NothingToCommitFailure extends AppFailure {
   const NothingToCommitFailure({super.path, super.cause})

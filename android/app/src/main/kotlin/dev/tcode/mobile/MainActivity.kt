@@ -25,12 +25,14 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             SafPlugin.CHANNEL,
         ).setMethodCallHandler(plugin)
-        val gitPlugin = GitPlugin()
-        git = gitPlugin
-        MethodChannel(
+        // The plugin keeps its channel to send progress back to Dart.
+        val gitChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             GitPlugin.CHANNEL,
-        ).setMethodCallHandler(gitPlugin)
+        )
+        val gitPlugin = GitPlugin(gitChannel)
+        git = gitPlugin
+        gitChannel.setMethodCallHandler(gitPlugin)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
