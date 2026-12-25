@@ -106,3 +106,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The local Git engine (docs/GIT_ENGINE.md). Stay on 5.13.x: later versions
+    // call InputStream.readNBytes, which Android only has from API 33.
+    implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.5.202508271544-r")
+}

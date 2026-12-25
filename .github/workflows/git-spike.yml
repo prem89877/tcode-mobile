@@ -1,0 +1,101 @@
+name: Git engine spike
+
+# The on-device check of docs/GIT_ENGINE.md. Manual, or push a git-spike/* branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['git-spike/**']
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 26 is the oldest Android the engine supports.
+        api: [26, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.3'
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Integration test on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          script: timeout 900 flutter test integration_test/git_engine_test.dart --flavor full -d emulator-5554 -r expanded > spike.log 2>&1 || (cat spike.log; exit 1)
+
+      - name: Report result
+        if: always()
+        shell: bash
+        run: |
+          [ -f spike.log ] || exit 0
+          if grep -q 'All tests passed' spike.log; then
+            echo "::notice title=API ${{ matrix.api }}::$(grep 'All tests passed' spike.log | tail -1)"
+          else
+            msg=$(grep -E -A6 'What went wrong|^e: |rror|Exception|Expected|Actual|\[E\]' spike.log | head -60)
+            [ -n "$msg" ] || msg=$(tail -n 40 spike.log)
+            msg=${msg//'%'/'%25'}
+            msg=${msg//$'\n'/'%0A'}
+            echo "::error title=API ${{ matrix.api }}::$msg"
+          fi
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.3'
+          cache: true
+
+      - run: flutter pub get
+
+      # R8 runs only in release builds, and the Play flavour is not built by CI.
+      - name: Build release APKs (both flavours)
+        shell: bash
+        run: |
+          for flavor in full play; do
+            flutter build apk --release --flavor $flavor --split-per-abi 2>&1 | tee build.log || {
+              msg=$(grep -A15 -E 'What went wrong|^e: |rror:|Missing class' build.log | head -60)
+              msg=${msg//'%'/'%25'}
+              echo "::error title=$flavor release::${msg//$'\n'/'%0A'}"
+              exit 1
+            }
+          done
+          sizes=$(cd build/app/outputs/flutter-apk && stat -c '%n %s' *.apk)
+          echo "::notice title=APK sizes::${sizes//$'\n'/'%0A'}"

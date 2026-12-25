@@ -201,6 +201,43 @@ class RemoteConflictFailure extends AppFailure {
       : super(message: 'The host would not accept that', hint: detail);
 }
 
+/// A Git operation on a folder that has no `.git` of its own.
+class NotARepositoryFailure extends AppFailure {
+  const NotARepositoryFailure({super.path, super.cause})
+      : super(
+          message: 'This folder is not a Git repository',
+          hint: 'Open the folder that contains .git, or initialise one here.',
+        );
+}
+
+/// A commit was asked for and the work tree matches the last one.
+class NothingToCommitFailure extends AppFailure {
+  const NothingToCommitFailure({super.path, super.cause})
+      : super(
+          message: 'Nothing to commit',
+          hint: 'No file has changed since the last commit.',
+        );
+}
+
+/// The repository has unresolved merge conflicts.
+class MergeConflictFailure extends AppFailure {
+  const MergeConflictFailure({super.path, super.cause})
+      : super(
+          message: 'There are unresolved conflicts',
+          hint: 'Resolve the conflicting files before committing.',
+        );
+}
+
+/// Another Git operation holds a lock file, or one was left behind by a crash.
+class RepositoryLockedFailure extends AppFailure {
+  const RepositoryLockedFailure({super.path, super.cause})
+      : super(
+          message: 'The repository is locked',
+          hint: 'Wait for the other Git operation to finish. If none is '
+              'running, a .lock file was left inside .git.',
+        );
+}
+
 /// Last resort. Still carries the real underlying error rather than hiding it.
 class UnknownFailure extends AppFailure {
   const UnknownFailure({required String detail, super.path, super.cause})

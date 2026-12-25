@@ -1,6 +1,7 @@
 package dev.tcode.mobile
 
 import android.content.Intent
+import dev.tcode.mobile.git.GitPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -8,12 +9,13 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Host activity for the Flutter engine.
  *
- * Registers the Storage Access Framework channel, which is the only native code
- * the app has: everything else reaches the platform through Flutter plugins.
+ * Registers the app's two native channels: the Storage Access Framework and the
+ * local Git engine. Everything else reaches the platform through Flutter plugins.
  */
 class MainActivity : FlutterActivity() {
 
     private var saf: SafPlugin? = null
+    private var git: GitPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,6 +25,18 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             SafPlugin.CHANNEL,
         ).setMethodCallHandler(plugin)
+        val gitPlugin = GitPlugin()
+        git = gitPlugin
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            GitPlugin.CHANNEL,
+        ).setMethodCallHandler(gitPlugin)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        git?.dispose()
+        git = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
