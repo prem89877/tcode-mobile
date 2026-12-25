@@ -1,4 +1,4 @@
-/// Remotes, upstream selection, fetch and push: the engine boundary, input
+/// Remotes, upstream selection, fetch, pull and push: the engine boundary, input
 /// checks and the service features call.
 ///
 /// A sign-in is asked for when an operation starts and handed to the engine
@@ -81,11 +81,38 @@ class GitRemoteList {
 
 @immutable
 class GitPushResult {
-  const GitPushResult({required this.branch, this.upToDate = false});
+  const GitPushResult({
+    required this.branch,
+    this.upToDate = false,
+    this.localBranch,
+    this.hasUpstream,
+    this.upstreamFailed = false,
+  });
 
   /// The branch on the remote.
   final String branch;
   final bool upToDate;
+
+  /// The branch that was pushed.
+  final String? localBranch;
+
+  /// Whether [localBranch] already tracked something before the push.
+  final bool? hasUpstream;
+
+  /// The push worked but the upstream could not be saved.
+  final bool upstreamFailed;
+}
+
+enum GitPullOutcome { upToDate, fastForward, merged }
+
+@immutable
+class GitPullResult {
+  const GitPullResult({required this.outcome, required this.branch});
+
+  final GitPullOutcome outcome;
+
+  /// The branch on the remote.
+  final String branch;
 }
 
 abstract interface class GitRemoteEngine {
@@ -102,8 +129,10 @@ abstract interface class GitRemoteEngine {
 
   Future<void> removeRemote(String path, String name);
 
-  /// Makes the current branch track the same-named branch of [name].
-  Future<void> setUpstream(String path, String name);
+  /// Makes [branch] (default: current) track [remoteBranch] (default: same
+  /// name) of [name].
+  Future<void> setUpstream(String path, String name,
+      {String? branch, String? remoteBranch});
 
   Future<void> setPushDefault(String path, String? name);
 
@@ -117,7 +146,20 @@ abstract interface class GitRemoteEngine {
     GitCloneProgressCallback? onProgress,
   });
 
-  /// Pushes the current branch, never by force.
+  /// Fetches, then fast-forwards the current branch. Diverged histories are
+  /// merged only with [allowMerge], and only without conflicts.
+  Future<GitPullResult> pull(
+    String path,
+    String name, {
+    String? remoteBranch,
+    bool allowMerge = false,
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  });
+
+  /// Pushes [branch] (default: the current one), never by force.
   Future<GitPushResult> push(
     String path,
     String name, {
@@ -125,6 +167,8 @@ abstract interface class GitRemoteEngine {
     String? credentialHost,
     CancellationToken? cancellation,
     GitCloneProgressCallback? onProgress,
+    String? branch,
+    String? remoteBranch,
   });
 }
 
@@ -213,11 +257,39 @@ class GitRemoteService {
     return entry.name;
   }
 
+  /// Pulls into the current branch from [remote], else its upstream.
+  Future<GitPullResult> pull(
+    String path, {
+    String? remote,
+    String? remoteBranch,
+    bool allowMerge = false,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    final GitRemoteList list = await _engine.remotes(path);
+    final GitRemoteEntry entry =
+        _pick(list, remote ?? list.upstream ?? list.defaultFetch, path);
+    final (GitCredential? credential, String? host) = await _signIn(entry.url);
+    cancellation?.throwIfCancelled(path: path);
+    return _engine.pull(
+      path,
+      entry.name,
+      remoteBranch: remoteBranch,
+      allowMerge: allowMerge,
+      credential: credential,
+      credentialHost: host,
+      cancellation: cancellation,
+      onProgress: onProgress,
+    );
+  }
+
   /// Pushes the current branch to [remote], or the default one. A branch with
   /// no upstream starts tracking where it was pushed.
   Future<GitPushResult> push(
     String path, {
     String? remote,
+    String? branch,
+    String? remoteBranch,
     CancellationToken? cancellation,
     GitCloneProgressCallback? onProgress,
   }) async {
@@ -233,9 +305,24 @@ class GitRemoteService {
       credentialHost: host,
       cancellation: cancellation,
       onProgress: onProgress,
+      branch: branch,
+      remoteBranch: remoteBranch,
     );
-    if (list.upstream == null && list.branch != null) {
-      await _engine.setUpstream(path, entry.name);
+    final String? pushed = result.localBranch ?? branch ?? list.branch;
+    final bool tracked = result.hasUpstream ?? list.upstream != null;
+    if (!tracked && pushed != null) {
+      try {
+        await _engine.setUpstream(path, entry.name,
+            branch: pushed, remoteBranch: result.branch);
+      } on AppFailure {
+        // The push happened; saying it failed would be untrue.
+        return GitPushResult(
+          branch: result.branch,
+          upToDate: result.upToDate,
+          localBranch: pushed,
+          upstreamFailed: true,
+        );
+      }
     }
     return result;
   }

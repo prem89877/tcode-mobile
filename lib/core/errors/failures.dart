@@ -304,6 +304,61 @@ class GitPushRejectedFailure extends AppFailure {
       : super(message: 'The push was rejected', hint: reason);
 }
 
+class GitDivergedFailure extends AppFailure {
+  const GitDivergedFailure({super.path, super.cause})
+      : super(
+          message: 'This branch and the remote have diverged',
+          hint: 'Pull again and choose to merge, or sort it out on a computer.',
+        );
+}
+
+class GitNoUpstreamFailure extends AppFailure {
+  const GitNoUpstreamFailure({super.path, super.cause})
+      : super(
+          message: 'This branch has no upstream',
+          hint: 'Push it, or choose "Track from" on a remote, then pull.',
+        );
+}
+
+class GitRemoteBranchMissingFailure extends AppFailure {
+  const GitRemoteBranchMissingFailure({super.path, super.cause})
+      : super(
+          message: 'That branch is not on the remote',
+          hint: 'It may have been deleted or renamed. Your branch was not changed.',
+        );
+}
+
+class GitPullConflictFailure extends AppFailure {
+  const GitPullConflictFailure({super.path, super.cause})
+      : super(
+          message: 'Merging would cause conflicts',
+          hint: 'Your branch was not changed. Resolve this with a tool that edits conflicts.',
+        );
+}
+
+class GitDirtyWorktreeFailure extends AppFailure {
+  const GitDirtyWorktreeFailure({required String reason, super.path, super.cause})
+      : super(message: 'Local changes are in the way', hint: reason);
+}
+
+class GitNonFastForwardFailure extends GitPushRejectedFailure {
+  const GitNonFastForwardFailure({required super.reason, super.path, super.cause});
+}
+
+class GitProtectedBranchFailure extends GitPushRejectedFailure {
+  const GitProtectedBranchFailure({required super.reason, super.path, super.cause});
+}
+
+/// The server's name could not be looked up.
+class GitDnsFailure extends NetworkFailure {
+  const GitDnsFailure({super.path, super.cause});
+}
+
+/// The server stopped answering.
+class GitTimeoutFailure extends NetworkFailure {
+  const GitTimeoutFailure({super.path, super.cause});
+}
+
 /// Last resort. Still carries the real underlying error rather than hiding it.
 class UnknownFailure extends AppFailure {
   const UnknownFailure({required String detail, super.path, super.cause})

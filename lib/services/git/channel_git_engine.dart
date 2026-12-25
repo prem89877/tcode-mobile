@@ -79,12 +79,19 @@ class ChannelGitEngine
     String? credentialHost,
     CancellationToken? cancellation,
     GitCloneProgressCallback? onProgress,
+    String? branch,
+    String? remoteBranch,
   }) async {
     final Map<String, Object?> map = _asMap(
       await _transfer(
           'push',
           path,
-          <String, Object?>{'name': name, 'credentialHost': credentialHost},
+          <String, Object?>{
+            'name': name,
+            'credentialHost': credentialHost,
+            if (branch != null) 'branch': branch,
+            if (remoteBranch != null) 'remoteBranch': remoteBranch,
+          },
           credential,
           cancellation,
           onProgress),
@@ -93,6 +100,41 @@ class ChannelGitEngine
     return GitPushResult(
       branch: _text(map, 'branch', path),
       upToDate: map['upToDate'] == true,
+      localBranch: _optionalText(map, 'localBranch', path),
+      hasUpstream: map['hasUpstream'] as bool?,
+    );
+  }
+
+  @override
+  Future<GitPullResult> pull(
+    String path,
+    String name, {
+    String? remoteBranch,
+    bool allowMerge = false,
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    final Map<String, Object?> map = _asMap(
+      await _transfer(
+          'pull',
+          path,
+          <String, Object?>{
+            'name': name,
+            'credentialHost': credentialHost,
+            if (remoteBranch != null) 'remoteBranch': remoteBranch,
+            'allowMerge': allowMerge,
+          },
+          credential,
+          cancellation,
+          onProgress),
+      path,
+    );
+    return GitPullResult(
+      outcome: GitPullOutcome.values.asNameMap()[map['outcome']] ??
+          (throw _unexpected(path)),
+      branch: _text(map, 'branch', path),
     );
   }
 
@@ -152,8 +194,13 @@ class ChannelGitEngine
   }
 
   @override
-  Future<void> setUpstream(String path, String name) async {
-    await _invoke('setUpstream', path, <String, Object?>{'name': name});
+  Future<void> setUpstream(String path, String name,
+      {String? branch, String? remoteBranch}) async {
+    await _invoke('setUpstream', path, <String, Object?>{
+      'name': name,
+      if (branch != null) 'branch': branch,
+      if (remoteBranch != null) 'remoteBranch': remoteBranch,
+    });
   }
 
   @override
@@ -465,6 +512,19 @@ class ChannelGitEngine
       'authRejected' => GitAuthRejectedFailure(path: path, cause: e),
       'authForbidden' => GitAccessDeniedFailure(path: path, cause: e),
       'pushRejected' => GitPushRejectedFailure(reason: detail, path: path),
+      'nonFastForward' =>
+        GitNonFastForwardFailure(reason: detail, path: path),
+      'protectedBranch' =>
+        GitProtectedBranchFailure(reason: detail, path: path),
+      'dns' => GitDnsFailure(path: path, cause: e),
+      'timeout' => GitTimeoutFailure(path: path, cause: e),
+      'diverged' => GitDivergedFailure(path: path, cause: e),
+      'noUpstream' => GitNoUpstreamFailure(path: path, cause: e),
+      'remoteBranchMissing' =>
+        GitRemoteBranchMissingFailure(path: path, cause: e),
+      'pullConflict' => GitPullConflictFailure(path: path, cause: e),
+      'dirtyWorktree' => GitDirtyWorktreeFailure(reason: detail, path: path),
+      'missingIdentity' => InvalidNameFailure(reason: detail, path: path),
       'invalidArgument' => InvalidNameFailure(reason: detail, path: path),
       'invalidUrl' => InvalidNameFailure(reason: detail, path: path),
       'unsupported' => UnsupportedOperationFailure(what: detail, path: path),

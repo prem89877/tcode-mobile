@@ -7,6 +7,7 @@ import org.eclipse.jgit.transport.URIish
 import java.io.EOFException
 import java.io.InterruptedIOException
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
@@ -73,10 +74,14 @@ object GitAuth {
                 } else {
                     GitFailure("authRequired", "The server asked for a sign-in.")
                 }
+            causes.any { it is UnknownHostException } ->
+                GitFailure("dns", "The server's address could not be found.")
+            causes.any { it is SocketTimeoutException } || says("timed out", "timeout") ->
+                GitFailure("timeout", "The server did not answer in time.")
             causes.any {
-                it is UnknownHostException || it is SocketException || it is SSLException ||
+                it is SocketException || it is SSLException ||
                     it is InterruptedIOException || it is EOFException
-            } || says("timed out", "timeout") ->
+            } ->
                 GitFailure("network", "The connection failed.")
             causes.any { it is NoRemoteRepositoryException } || says("not found") ->
                 GitFailure("repositoryNotFound", "No repository was found there.")

@@ -542,7 +542,7 @@ object JGitHistory {
     }
 
     /** Files outside the index that checking out [target] would replace. */
-    private fun blocked(repository: Repository, target: ObjectId, tracked: Set<String>): List<String> {
+    internal fun blocked(repository: Repository, target: ObjectId, tracked: Set<String>): List<String> {
         val root = repository.workTree
         val found = sortedSetOf<String>()
         val tree = RevWalk(repository).use { it.parseCommit(target).tree.id }

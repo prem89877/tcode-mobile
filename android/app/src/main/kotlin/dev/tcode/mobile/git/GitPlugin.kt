@@ -6,7 +6,9 @@ import android.os.Looper
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.eclipse.jgit.errors.LockFailedException
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -15,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Local operations run on one background thread, so two of them can never
  * race for `index.lock`. Clone, fetch and push have their own thread, so a slow download does
- * not hold up the rest; each works in a folder nothing else uses. `cancel`
+ * not hold up the rest. A pull changes the branch on the local thread. `cancel`
  * is answered on the main thread, so it reaches an operation that is queued or
  * running.
  */
@@ -148,7 +150,8 @@ class GitPlugin(
                 null
             }
             "setUpstream" -> {
-                JGitRemotes.setUpstream(path, text(call, "name"))
+                JGitRemotes.setUpstream(path, text(call, "name"),
+                    call.argument<String>("branch"), call.argument<String>("remoteBranch"))
                 null
             }
             "setPushDefault" -> {
@@ -160,7 +163,9 @@ class GitPlugin(
                 null
             }
             "push" -> JGitRemotes.push(path, text(call, "name"), auth(call), cancelled::get,
-                reporter(id))
+                reporter(id), call.argument<String>("branch"),
+                call.argument<String>("remoteBranch"))
+            "pull" -> pull(call, path, id, cancelled)
             else -> JGitRepository.commitAll(
                 path,
                 call.argument<String>("message").orEmpty(),
@@ -201,6 +206,26 @@ class GitPlugin(
             cancelled = cancelled::get,
             progress = reporter(id),
         )
+    }
+
+    /** Downloads here; the branch is changed on the local thread. */
+    private fun pull(
+        call: MethodCall,
+        path: String,
+        id: String?,
+        cancelled: AtomicBoolean,
+    ): Map<String, Any?> {
+        val name = text(call, "name")
+        val downloaded = JGitSync.download(path, name, call.argument<String>("remoteBranch"),
+            auth(call), cancelled::get, reporter(id))
+        try {
+            return worker.submit(Callable {
+                JGitSync.integrate(path, name, downloaded,
+                    call.argument<Boolean>("allowMerge") == true, cancelled::get)
+            }).get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
     }
 
     private fun text(call: MethodCall, key: String): String = call.argument<String>(key).orEmpty()
@@ -244,7 +269,7 @@ class GitPlugin(
 
     companion object {
         const val CHANNEL = "dev.tcode.mobile/git"
-        private val NETWORK = setOf("clone", "fetch", "push")
+        private val NETWORK = setOf("clone", "fetch", "push", "pull")
         private val METHODS = NETWORK + setOf(
             "init", "discover", "status", "commitAll", "stage", "unstage", "stageAll", "unstageAll", "remotes", "addRemote",
             "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",

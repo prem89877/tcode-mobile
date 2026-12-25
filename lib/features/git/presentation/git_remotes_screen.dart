@@ -1,12 +1,14 @@
 /// The "Git remotes" screen: list, add, edit, rename and remove remotes, pick
-/// the upstream and default push remote, fetch and push.
+/// the upstream and default push remote, fetch, pull and push.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/app/providers.dart';
 import 'package:pocket_code/core/errors/failures.dart';
+import 'package:pocket_code/data/models/open_tab.dart';
 import 'package:pocket_code/features/accounts/presentation/accounts_screen.dart';
+import 'package:pocket_code/features/explorer/application/tree_controller.dart';
 import 'package:pocket_code/features/explorer/presentation/progress_dialog.dart';
 import 'package:pocket_code/features/git/presentation/git_remote_dialogs.dart';
 import 'package:pocket_code/features/tabs/application/tabs_controller.dart';
@@ -23,8 +25,8 @@ Future<void> runGitRemotes(BuildContext context, WidgetRef ref) async {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
   final OpenWorkspace? open = ref.read(workspaceProvider);
-  final LiveRoot? root =
-      open?.rootAt(ref.read(tabsProvider).active?.rootIndex ?? 0);
+  final int rootIndex = ref.read(tabsProvider).active?.rootIndex ?? 0;
+  final LiveRoot? root = open?.rootAt(rootIndex);
   if (root == null) {
     toast('Open a Git repository first.');
     return;
@@ -33,7 +35,11 @@ Future<void> runGitRemotes(BuildContext context, WidgetRef ref) async {
     case DirectWorktree(:final String path):
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => GitRemotesScreen(path: path, name: root.root.name),
+          builder: (_) => GitRemotesScreen(
+            path: path,
+            name: root.root.name,
+            rootIndex: rootIndex,
+          ),
         ),
       );
     case CopyRequiredWorktree(:final String reason):
@@ -43,10 +49,18 @@ Future<void> runGitRemotes(BuildContext context, WidgetRef ref) async {
   }
 }
 
-enum _Action { fetch, push, edit, rename, upstream, pushDefault, remove }
+enum _Action { fetch, pull, push, pushOther, edit, rename, upstream, pushDefault, remove }
 
 class GitRemotesScreen extends ConsumerStatefulWidget {
-  const GitRemotesScreen({required this.path, required this.name, super.key});
+  const GitRemotesScreen({
+    required this.path,
+    required this.name,
+    this.rootIndex = 0,
+    super.key,
+  });
+
+  /// The workspace root whose files a pull changes.
+  final int rootIndex;
 
   /// The repository's real folder.
   final String path;
@@ -159,18 +173,91 @@ class _GitRemotesScreenState extends ConsumerState<GitRemotesScreen> {
         },
       );
 
-  Future<void> _push(String remote) => _transfer(
+  Future<void> _pull(String remote, {bool allowMerge = false}) async {
+    final bool unsaved = ref.read(tabsProvider).tabs.any(
+        (OpenTab tab) => tab.rootIndex == widget.rootIndex && tab.isDirty);
+    if (unsaved) {
+      _toast('Save or close unsaved files before pulling.');
+      return;
+    }
+    bool diverged = false;
+    bool changed = false;
+    await _transfer(
+      'Pulling from $remote',
+      (CancellationToken token, GitCloneProgressCallback onProgress) async {
+        try {
+          final GitPullResult result = await _service.pull(
+            widget.path,
+            remote: remote,
+            allowMerge: allowMerge,
+            cancellation: token,
+            onProgress: onProgress,
+          );
+          changed = result.outcome != GitPullOutcome.upToDate;
+          return switch (result.outcome) {
+            GitPullOutcome.upToDate => 'Already up to date.',
+            GitPullOutcome.fastForward =>
+              'Updated from $remote/${result.branch}.',
+            GitPullOutcome.merged => 'Merged $remote/${result.branch}.',
+          };
+        } on GitDivergedFailure {
+          diverged = true;
+          rethrow;
+        }
+      },
+    );
+    if (!mounted) {
+      return;
+    }
+    if (diverged && !allowMerge) {
+      if (await confirmMergePull(context, remote) && mounted) {
+        await _pull(remote, allowMerge: true);
+      }
+    } else if (changed) {
+      await _reloadFiles();
+    }
+  }
+
+  /// The pull rewrote files: re-read the tree (which also rescans status) and
+  /// the open tabs.
+  Future<void> _reloadFiles() async {
+    await ref.read(treeProvider.notifier).refresh();
+    final List<String> open = <String>[
+      for (final OpenTab tab in ref.read(tabsProvider).tabs)
+        if (tab.rootIndex == widget.rootIndex) tab.node.id,
+    ];
+    for (final String id in open) {
+      await ref.read(tabsProvider.notifier).onExternalChange(id);
+    }
+  }
+
+  Future<void> _pushOther(String remote) async {
+    final GitPushForm? form = await showDialog<GitPushForm>(
+      context: context,
+      builder: (_) => GitPushBranchDialog(branch: _list?.branch),
+    );
+    if (form != null && mounted) {
+      await _push(remote, branch: form.branch, remoteBranch: form.remoteBranch);
+    }
+  }
+
+  Future<void> _push(String remote, {String? branch, String? remoteBranch}) =>
+      _transfer(
         'Pushing to $remote',
         (CancellationToken token, GitCloneProgressCallback onProgress) async {
           final GitPushResult result = await _service.push(
             widget.path,
             remote: remote,
+            branch: branch,
+            remoteBranch: remoteBranch,
             cancellation: token,
             onProgress: onProgress,
           );
+          final String note =
+              result.upstreamFailed ? ' The upstream was not saved.' : '';
           return result.upToDate
-              ? '$remote/${result.branch} is already up to date.'
-              : 'Pushed to $remote/${result.branch}.';
+              ? '$remote/${result.branch} is already up to date.$note'
+              : 'Pushed to $remote/${result.branch}.$note';
         },
       );
 
@@ -211,7 +298,9 @@ class _GitRemotesScreenState extends ConsumerState<GitRemotesScreen> {
     final String name = remote.name;
     return switch (action) {
       _Action.fetch => _fetch(name),
+      _Action.pull => _pull(name),
       _Action.push => _push(name),
+      _Action.pushOther => _pushOther(name),
       _Action.edit => _edit(remote),
       _Action.rename => _rename(name),
       _Action.upstream =>
@@ -248,7 +337,9 @@ class _GitRemotesScreenState extends ConsumerState<GitRemotesScreen> {
         onSelected: (_Action action) => _run(action, remote),
         itemBuilder: (_) => <PopupMenuEntry<_Action>>[
           item(_Action.fetch, 'Fetch'),
+          if (branch != null) item(_Action.pull, 'Pull into $branch'),
           if (branch != null) item(_Action.push, 'Push $branch'),
+          item(_Action.pushOther, 'Push a branch to…'),
           item(_Action.edit, 'Edit address'),
           item(_Action.rename, 'Rename'),
           if (branch != null) item(_Action.upstream, 'Track from $branch'),

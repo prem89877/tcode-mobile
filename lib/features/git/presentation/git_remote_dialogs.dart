@@ -167,3 +167,93 @@ Future<bool> confirmRemoveRemote(BuildContext context, String name) async {
       ) ??
       false;
 }
+
+/// Asked only when a pull found new commits on both sides.
+Future<bool> confirmMergePull(BuildContext context, String remote) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Merge remote changes?'),
+        content: Text(
+          'This branch and $remote both have new commits. Merging creates a '
+          'merge commit. If there would be conflicts, your branch is not '
+          'changed.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Merge'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// A local branch and, optionally, the name it gets on the remote.
+typedef GitPushForm = ({String branch, String? remoteBranch});
+
+class GitPushBranchDialog extends StatefulWidget {
+  const GitPushBranchDialog({this.branch, super.key});
+
+  final String? branch;
+
+  @override
+  State<GitPushBranchDialog> createState() => _GitPushBranchDialogState();
+}
+
+class _GitPushBranchDialogState extends State<GitPushBranchDialog> {
+  late final TextEditingController _local =
+      TextEditingController(text: widget.branch);
+  final TextEditingController _remote = TextEditingController();
+
+  @override
+  void dispose() {
+    _local.dispose();
+    _remote.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final String branch = _local.text.trim();
+    final String remote = _remote.text.trim();
+    if (branch.isNotEmpty) {
+      Navigator.of(context).pop<GitPushForm>(
+        (branch: branch, remoteBranch: remote.isEmpty ? null : remote),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Push a branch'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: _local,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Local branch'),
+            ),
+            TextField(
+              controller: _remote,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Remote branch (optional)',
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: _submit, child: const Text('Push')),
+        ],
+      );
+}

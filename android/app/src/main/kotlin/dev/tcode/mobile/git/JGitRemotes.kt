@@ -130,12 +130,25 @@ object JGitRemotes {
         moveTrackingRefs(repository, name, null)
     }
 
-    /** Makes the current branch track the same-named branch of [name]. */
-    fun setUpstream(path: String, name: String) = edit(path) { repository, config ->
-        requireRemote(config, name)
-        val branch = currentBranch(repository) ?: throw detached()
-        config.setString(BRANCH, branch, REMOTE, name)
-        config.setString(BRANCH, branch, "merge", Constants.R_HEADS + branch)
+    /** Makes [local] (default: current) track [remoteBranch] (default: same name) of [name]. */
+    fun setUpstream(path: String, name: String, local: String? = null, remoteBranch: String? = null) =
+        edit(path) { repository, config ->
+            requireRemote(config, name)
+            val branch = local ?: currentBranch(repository) ?: throw detached()
+            requireBranchName(branch)
+            val target = remoteBranch ?: branch
+            requireBranchName(target)
+            config.setString(BRANCH, branch, REMOTE, name)
+            config.setString(BRANCH, branch, "merge", Constants.R_HEADS + target)
+        }
+
+    /** A plain branch name: no refspec, force or delete syntax. */
+    private fun requireBranchName(name: String) {
+        if (name.startsWith("-") || name.startsWith("+") || name.startsWith("refs/") ||
+            !Repository.isValidRefName(Constants.R_HEADS + name)
+        ) {
+            throw GitFailure("invalidArgument", "That is not a valid branch name.")
+        }
     }
 
     /** Null goes back to pushing to the upstream. */
@@ -179,27 +192,36 @@ object JGitRemotes {
         }
     }
 
-    /** Pushes the current branch only, never by force. */
+    /**
+     * Pushes [local] (default: the current branch) to [remoteBranch] (default:
+     * its upstream on [name], else the same name). Never by force.
+     */
     fun push(
         path: String,
         name: String,
         auth: Auth,
         cancelled: () -> Boolean,
         progress: (String, Int, Int) -> Unit,
+        local: String? = null,
+        remoteBranch: String? = null,
     ): Map<String, Any?> =
         network(path, name, auth, push = true, cancelled = cancelled) { git, credentials ->
             val repository = git.repository
-            val branch = currentBranch(repository) ?: throw detached()
-            if (repository.resolve(Constants.HEAD) == null) {
-                throw GitFailure("pushRejected", "There is no commit to push yet.")
+            val branch = local ?: currentBranch(repository) ?: throw detached()
+            requireBranchName(branch)
+            if (repository.resolve(Constants.R_HEADS + branch) == null) {
+                throw GitFailure("pushRejected", "There is no commit to push on that branch.")
             }
             val config = repository.config
             val tracked = config.getString(BRANCH, branch, "merge")
                 ?.takeIf { config.getString(BRANCH, branch, REMOTE) == name }
-            val target = tracked ?: (Constants.R_HEADS + branch)
+                ?.removePrefix(Constants.R_HEADS)
+            val short = remoteBranch ?: tracked ?: branch
+            requireBranchName(short)
             val updates = git.push()
                 .setRemote(name)
-                .setRefSpecs(RefSpec("${Constants.R_HEADS}$branch:$target"))
+                .setRefSpecs(RefSpec("${Constants.R_HEADS}$branch:${Constants.R_HEADS}$short"))
+                .setForce(false)
                 .setTimeout(TIMEOUT_SECONDS)
                 .setCredentialsProvider(credentials)
                 .setProgressMonitor(JGitClone.Monitor(cancelled, progress))
@@ -209,21 +231,29 @@ object JGitRemotes {
                 it.status != RemoteRefUpdate.Status.OK &&
                     it.status != RemoteRefUpdate.Status.UP_TO_DATE
             }
-            if (refused != null) {
-                val why = if (refused.status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD) {
-                    "The remote has commits that are not in this branch."
-                } else {
-                    GitAuth.scrub(refused.message ?: refused.status.name)
-                }
-                throw GitFailure("pushRejected", why)
-            }
+            if (refused != null) throw refusal(refused)
             mapOf(
-                "branch" to target.removePrefix(Constants.R_HEADS),
+                "branch" to short,
+                "localBranch" to branch,
+                "hasUpstream" to (config.getString(BRANCH, branch, REMOTE) != null),
                 "upToDate" to updates.all { it.status == RemoteRefUpdate.Status.UP_TO_DATE },
             )
         }
 
-    private fun <T> network(
+    private fun refusal(update: RemoteRefUpdate): GitFailure {
+        val message = GitAuth.scrub(update.message ?: update.status.name)
+        return when {
+            update.status == RemoteRefUpdate.Status.REJECTED_NONFASTFORWARD ||
+                update.status == RemoteRefUpdate.Status.REJECTED_REMOTE_CHANGED ||
+                message.contains("non-fast-forward", ignoreCase = true) ->
+                GitFailure("nonFastForward", "The remote has commits that are not in this branch.")
+            message.contains("protected", ignoreCase = true) ->
+                GitFailure("protectedBranch", message)
+            else -> GitFailure("pushRejected", message)
+        }
+    }
+
+    internal fun <T> network(
         path: String,
         name: String,
         auth: Auth,
@@ -299,7 +329,7 @@ object JGitRemotes {
         return choices.firstOrNull { it != null && it in names }
     }
 
-    private fun currentBranch(repository: Repository): String? {
+    internal fun currentBranch(repository: Repository): String? {
         val head = repository.exactRef(Constants.HEAD) ?: return null
         return if (head.isSymbolic) Repository.shortenRefName(head.target.name) else null
     }
@@ -329,6 +359,6 @@ object JGitRemotes {
 
     private fun exists() = GitFailure("alreadyExists", "A remote with that name already exists.")
 
-    private fun detached() =
+    internal fun detached() =
         GitFailure("unsupported", "Check out a branch first; HEAD is detached.")
 }
