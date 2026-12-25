@@ -104,6 +104,30 @@ class GitPlugin(
                 JGitIndex.unstageAll(path)
                 null
             }
+            "getIdentity" -> JGitHistory.identity(path)
+            "setIdentity" -> {
+                JGitHistory.setIdentity(path, text(call, "name"), text(call, "email"))
+                null
+            }
+            "commit" -> JGitHistory.commit(path, text(call, "message"))
+            "diff" -> JGitHistory.diff(
+                path,
+                call.argument<Boolean>("staged") == true,
+                call.argument<String>("file"),
+            )
+            "log" -> JGitHistory.log(
+                path,
+                call.argument<Int>("skip") ?: 0,
+                call.argument<Int>("limit") ?: 30,
+            )
+            "show" -> JGitHistory.show(path, text(call, "commit"))
+            "resetPreview" -> JGitHistory.resetPreview(path, text(call, "target"))
+            "reset" -> JGitHistory.reset(
+                path,
+                text(call, "target"),
+                text(call, "mode"),
+                call.argument<String>("token"),
+            )
             "remotes" -> JGitRemotes.list(path)
             "addRemote" -> {
                 JGitRemotes.add(path, text(call, "name"), text(call, "url"),
@@ -224,6 +248,7 @@ class GitPlugin(
         private val METHODS = NETWORK + setOf(
             "init", "discover", "status", "commitAll", "stage", "unstage", "stageAll", "unstageAll", "remotes", "addRemote",
             "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",
+            "getIdentity", "setIdentity", "commit", "diff", "log", "show", "resetPreview", "reset",
         )
     }
 }
