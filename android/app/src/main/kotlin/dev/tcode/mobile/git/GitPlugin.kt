@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Local operations run on one background thread, so two of them can never
  * race for `index.lock`. Clone, fetch and push have their own thread, so a slow download does
- * not hold up the rest. A pull changes the branch on the local thread. `cancel`
+ * not hold up the rest. A pull or branch update changes the branch on the local thread. `cancel`
  * is answered on the main thread, so it reaches an operation that is queued or
  * running.
  */
@@ -166,6 +166,41 @@ class GitPlugin(
                 reporter(id), call.argument<String>("branch"),
                 call.argument<String>("remoteBranch"))
             "pull" -> pull(call, path, id, cancelled)
+            "branches" -> JGitBranches.list(path)
+            "createBranch" -> {
+                JGitBranches.create(path, text(call, "name"), call.argument<String>("start"),
+                    flag(call, "checkout"), flag(call, "keep"))
+                null
+            }
+            "checkoutBranch" -> {
+                JGitBranches.checkout(path, text(call, "name"), flag(call, "keep"))
+                null
+            }
+            "trackBranch" -> {
+                JGitBranches.track(path, text(call, "remoteRef"), text(call, "name"),
+                    flag(call, "checkout"), flag(call, "keep"))
+                null
+            }
+            "renameBranch" -> {
+                JGitBranches.rename(path, text(call, "name"), text(call, "newName"))
+                null
+            }
+            "deleteBranch" -> {
+                JGitBranches.delete(path, text(call, "name"),
+                    call.argument<String>("confirmedTip"))
+                null
+            }
+            "setBranchUpstream" -> {
+                JGitBranches.setUpstream(path, text(call, "name"), text(call, "remoteRef"))
+                null
+            }
+            "removeBranchUpstream" -> {
+                JGitBranches.removeUpstream(path, text(call, "name"))
+                null
+            }
+            "updateBranch" -> updateBranch(call, path, id, cancelled)
+            "pruneRemote" -> JGitRemotes.prune(path, text(call, "name"), auth(call),
+                cancelled::get, reporter(id))
             else -> JGitRepository.commitAll(
                 path,
                 call.argument<String>("message").orEmpty(),
@@ -228,6 +263,33 @@ class GitPlugin(
         }
     }
 
+    /** Fast-forwards a branch that is not checked out; same threads as [pull]. */
+    private fun updateBranch(
+        call: MethodCall,
+        path: String,
+        id: String?,
+        cancelled: AtomicBoolean,
+    ): String {
+        val name = text(call, "name")
+        val branch = text(call, "branch")
+        val (remote, wanted) = JGitBranches.upstream(path, branch)
+        if (remote != name) {
+            throw GitFailure("noUpstream", "$branch does not track $name.")
+        }
+        val tip = JGitSync.tip(path, name, wanted, auth(call), cancelled::get, reporter(id))
+        try {
+            return worker.submit(Callable {
+                if (cancelled.get()) throw GitFailure("cancelled", "Cancelled.")
+                JGitBranches.advance(path, branch, tip)
+            }).get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
+    }
+
+    private fun flag(call: MethodCall, key: String): Boolean =
+        call.argument<Boolean>(key) == true
+
     private fun text(call: MethodCall, key: String): String = call.argument<String>(key).orEmpty()
 
     private fun files(call: MethodCall): List<String> =
@@ -269,11 +331,15 @@ class GitPlugin(
 
     companion object {
         const val CHANNEL = "dev.tcode.mobile/git"
-        private val NETWORK = setOf("clone", "fetch", "push", "pull")
+        private val NETWORK = setOf(
+            "clone", "fetch", "push", "pull", "updateBranch", "pruneRemote",
+        )
         private val METHODS = NETWORK + setOf(
             "init", "discover", "status", "commitAll", "stage", "unstage", "stageAll", "unstageAll", "remotes", "addRemote",
             "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",
             "getIdentity", "setIdentity", "commit", "diff", "log", "show", "resetPreview", "reset",
+            "branches", "createBranch", "checkoutBranch", "trackBranch", "renameBranch",
+            "deleteBranch", "setBranchUpstream", "removeBranchUpstream",
         )
     }
 }

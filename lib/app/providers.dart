@@ -27,8 +27,10 @@ import 'package:pocket_code/features/accounts/application/accounts_controller.da
 import 'package:pocket_code/features/git/application/account_git_credentials.dart';
 import 'package:pocket_code/services/commands/command_registry.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
+import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
+import 'package:pocket_code/services/git/git_history.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 import 'package:pocket_code/services/git/git_repository_service.dart';
 
@@ -149,6 +151,20 @@ final Provider<GitCloneService> gitCloneServiceProvider =
 final Provider<GitRemoteService> gitRemoteServiceProvider =
     Provider<GitRemoteService>(
   (Ref ref) => GitRemoteService(
+    const ChannelGitEngine(),
+    ref.watch(gitCredentialSourceProvider),
+  ),
+);
+
+/// Commit log, for choosing where a new branch starts.
+final Provider<GitHistoryEngine> gitHistoryEngineProvider =
+    Provider<GitHistoryEngine>((Ref ref) => const ChannelGitHistory());
+
+/// Local and remote-tracking branches.
+final Provider<GitBranchService> gitBranchServiceProvider =
+    Provider<GitBranchService>(
+  (Ref ref) => GitBranchService(
+    const ChannelGitEngine(),
     const ChannelGitEngine(),
     ref.watch(gitCredentialSourceProvider),
   ),

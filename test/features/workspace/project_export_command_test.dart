@@ -122,6 +122,7 @@ Future<CommandRegistry> _pump(
                   cloneRepository: () async {},
                   initRepository: () async {},
                   manageRemotes: () async {},
+                  manageBranches: () async {},
                 ),
               ),
             );

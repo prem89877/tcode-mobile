@@ -53,6 +53,29 @@ object JGitSync {
             Downloaded(branch, wanted, tip)
         }
 
+    /**
+     * Fetches [name] and returns the tip of its branch [remoteBranch]. Only
+     * remote-tracking refs move.
+     */
+    fun tip(
+        path: String,
+        name: String,
+        remoteBranch: String,
+        auth: JGitRemotes.Auth,
+        cancelled: () -> Boolean,
+        progress: (String, Int, Int) -> Unit,
+    ): ObjectId =
+        JGitRemotes.network(path, name, auth, push = false, cancelled = cancelled) { git, credentials ->
+            val result = git.fetch()
+                .setRemote(name)
+                .setTimeout(TIMEOUT_SECONDS)
+                .setCredentialsProvider(credentials)
+                .setProgressMonitor(JGitClone.Monitor(cancelled, progress))
+                .call()
+            result.getAdvertisedRef(Constants.R_HEADS + remoteBranch)?.objectId
+                ?: throw GitFailure("remoteBranchMissing", "$name has no branch $remoteBranch.")
+        }
+
     fun integrate(
         path: String,
         name: String,

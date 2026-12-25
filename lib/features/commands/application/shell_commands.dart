@@ -49,6 +49,7 @@ class ShellCommandHooks {
     required this.cloneRepository,
     required this.initRepository,
     required this.manageRemotes,
+    required this.manageBranches,
   });
 
   final Future<void> Function() openSettings;
@@ -90,6 +91,9 @@ class ShellCommandHooks {
 
   /// The remotes screen: add, edit, fetch, push.
   final Future<void> Function() manageRemotes;
+
+  /// The branches screen: switch, create, rename, delete, track.
+  final Future<void> Function() manageBranches;
 }
 
 /// Builds the catalogue.
@@ -368,6 +372,15 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
           ref.read(httpTransportProvider).isAvailable &&
           ref.read(workspaceProvider) != null,
       handler: hooks.manageRemotes,
+    ),
+    Command(
+      id: 'git.branches',
+      title: 'Git branches',
+      description: 'Switch, create, rename, delete and track branches',
+      category: CommandCategory.workspace,
+      icon: Icons.account_tree_outlined,
+      isEnabled: () => ref.read(workspaceProvider) != null,
+      handler: hooks.manageBranches,
     ),
     Command(
       id: 'file.localHistory',

@@ -31,6 +31,7 @@ import 'package:pocket_code/features/editor/presentation/toolbars/accessory_bar.
 import 'package:pocket_code/features/editor/presentation/toolbars/bottom_toolbar.dart';
 import 'package:pocket_code/features/explorer/application/tree_controller.dart';
 import 'package:pocket_code/features/explorer/presentation/explorer_panel.dart';
+import 'package:pocket_code/features/git/presentation/git_branches_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_project_actions.dart';
 import 'package:pocket_code/features/git/presentation/git_remotes_screen.dart';
 import 'package:pocket_code/features/history/application/history_controller.dart';
@@ -122,6 +123,7 @@ class _EditorShellState extends ConsumerState<EditorShell>
               cloneRepository: () => runGitClone(context, ref),
               initRepository: () => runGitInit(context, ref),
               manageRemotes: () => runGitRemotes(context, ref),
+              manageBranches: () => runGitBranches(context, ref),
             ),
           ),
         );

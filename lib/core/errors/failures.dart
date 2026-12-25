@@ -341,6 +341,31 @@ class GitDirtyWorktreeFailure extends AppFailure {
       : super(message: 'Local changes are in the way', hint: reason);
 }
 
+/// Deleting the branch would leave commits on no branch.
+class GitBranchNotMergedFailure extends AppFailure {
+  const GitBranchNotMergedFailure({super.path, super.cause})
+      : super(
+          message: 'That branch is not merged',
+          hint: 'It has commits that are not in the current branch or its '
+              'upstream.',
+        );
+}
+
+class GitCurrentBranchFailure extends AppFailure {
+  const GitCurrentBranchFailure({super.path, super.cause})
+      : super(
+          message: 'That is the current branch',
+          hint: 'Switch to another branch first.',
+        );
+}
+
+/// A switch could carry changes over, but has not been told to.
+class GitUncommittedChangesFailure extends AppFailure {
+  const GitUncommittedChangesFailure(
+      {required String reason, super.path, super.cause})
+      : super(message: 'There are uncommitted changes', hint: reason);
+}
+
 class GitNonFastForwardFailure extends GitPushRejectedFailure {
   const GitNonFastForwardFailure({required super.reason, super.path, super.cause});
 }

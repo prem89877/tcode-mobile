@@ -10,6 +10,11 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Git branches**, in the command palette: local and remote-tracking
+  branches, switch, create (from HEAD or a commit), rename, delete, set or
+  remove the upstream, check out a remote branch, push, pull and prune.
+  Switching never overwrites local changes, the current branch cannot be
+  deleted, and an unmerged branch is deleted only after a second confirmation.
 - **Git status and staging** (engine only, no Source Control screen yet):
   typed status with staged and unstaged changes apart, renames, copies and
   conflicts; stage and unstage one file or all. Staging single hunks is not

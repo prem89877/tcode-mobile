@@ -9,12 +9,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
+import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_engine.dart';
 import 'package:pocket_code/services/git/git_remote.dart';
 
 class ChannelGitEngine
-    implements GitEngine, GitCloneEngine, GitRemoteEngine {
+    implements GitEngine, GitCloneEngine, GitRemoteEngine, GitBranchEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
     this.allowLocalSources = false,
@@ -206,6 +207,155 @@ class ChannelGitEngine
   @override
   Future<void> setPushDefault(String path, String? name) async {
     await _invoke('setPushDefault', path, <String, Object?>{'name': name});
+  }
+
+  @override
+  Future<GitBranchList> branches(String path) async {
+    final Map<String, Object?> map =
+        _asMap(await _invoke('branches', path), path);
+    List<Map<String, Object?>> list(String key) => switch (map[key]) {
+          final List<Object?> values => <Map<String, Object?>>[
+              for (final Object? value in values) _asMap(value, path),
+            ],
+          _ => throw _unexpected(path),
+        };
+    return GitBranchList(
+      current: _optionalText(map, 'current', path),
+      head: _optionalText(map, 'head', path),
+      remotes: switch (map['remotes']) {
+        final List<Object?> values => values.whereType<String>().toList(),
+        _ => throw _unexpected(path),
+      },
+      local: <GitLocalBranch>[
+        for (final Map<String, Object?> branch in list('local'))
+          GitLocalBranch(
+            name: _text(branch, 'name', path),
+            id: _text(branch, 'id', path),
+            summary: _optionalText(branch, 'summary', path) ?? '',
+            isCurrent: branch['current'] == true,
+            // Unknown counts as unmerged, so deleting asks first.
+            isMerged: branch['merged'] == true,
+            upstreamRemote: _optionalText(branch, 'upstreamRemote', path),
+            upstreamBranch: _optionalText(branch, 'upstreamBranch', path),
+            upstreamGone: branch['upstreamGone'] == true,
+            ahead: branch['ahead'] as int?,
+            behind: branch['behind'] as int?,
+          ),
+      ],
+      remote: <GitRemoteBranch>[
+        for (final Map<String, Object?> branch in list('remote'))
+          GitRemoteBranch(
+            name: _text(branch, 'name', path),
+            remote: _text(branch, 'remote', path),
+            branch: _text(branch, 'branch', path),
+            id: _text(branch, 'id', path),
+            summary: _optionalText(branch, 'summary', path) ?? '',
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> createBranch(String path, String name,
+      {String? start, bool checkout = false, bool keepChanges = false}) async {
+    await _invoke('createBranch', path, <String, Object?>{
+      'name': name,
+      if (start != null) 'start': start,
+      'checkout': checkout,
+      'keep': keepChanges,
+    });
+  }
+
+  @override
+  Future<void> checkoutBranch(String path, String name,
+      {bool keepChanges = false}) async {
+    await _invoke('checkoutBranch', path,
+        <String, Object?>{'name': name, 'keep': keepChanges});
+  }
+
+  @override
+  Future<void> trackBranch(String path, String remoteRef, String name,
+      {bool checkout = true, bool keepChanges = false}) async {
+    await _invoke('trackBranch', path, <String, Object?>{
+      'remoteRef': remoteRef,
+      'name': name,
+      'checkout': checkout,
+      'keep': keepChanges,
+    });
+  }
+
+  @override
+  Future<void> renameBranch(String path, String name, String newName) async {
+    await _invoke('renameBranch', path,
+        <String, Object?>{'name': name, 'newName': newName});
+  }
+
+  @override
+  Future<void> deleteBranch(String path, String name,
+      {String? confirmedTip}) async {
+    await _invoke('deleteBranch', path, <String, Object?>{
+      'name': name,
+      if (confirmedTip != null) 'confirmedTip': confirmedTip,
+    });
+  }
+
+  @override
+  Future<void> setBranchUpstream(
+      String path, String name, String remoteRef) async {
+    await _invoke('setBranchUpstream', path,
+        <String, Object?>{'name': name, 'remoteRef': remoteRef});
+  }
+
+  @override
+  Future<void> removeBranchUpstream(String path, String name) async {
+    await _invoke('removeBranchUpstream', path, <String, Object?>{'name': name});
+  }
+
+  @override
+  Future<GitBranchUpdate> updateBranch(
+    String path,
+    String remote,
+    String branch, {
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    final Object? answer = await _transfer(
+        'updateBranch',
+        path,
+        <String, Object?>{
+          'name': remote,
+          'branch': branch,
+          'credentialHost': credentialHost,
+        },
+        credential,
+        cancellation,
+        onProgress);
+    return GitBranchUpdate.values.asNameMap()[answer] ??
+        (throw _unexpected(path));
+  }
+
+  @override
+  Future<List<String>> pruneRemote(
+    String path,
+    String remote, {
+    GitCredential? credential,
+    String? credentialHost,
+    CancellationToken? cancellation,
+    GitCloneProgressCallback? onProgress,
+  }) async {
+    final Object? answer = await _transfer(
+        'pruneRemote',
+        path,
+        <String, Object?>{'name': remote, 'credentialHost': credentialHost},
+        credential,
+        cancellation,
+        onProgress);
+    if (answer is! List<Object?>) {
+      throw _unexpected(path);
+    }
+    return answer.whereType<String>().toList();
   }
 
   /// A network operation: progress, cancel, and a sign-in for this call only.
@@ -520,6 +670,10 @@ class ChannelGitEngine
       'timeout' => GitTimeoutFailure(path: path, cause: e),
       'diverged' => GitDivergedFailure(path: path, cause: e),
       'noUpstream' => GitNoUpstreamFailure(path: path, cause: e),
+      'notMerged' => GitBranchNotMergedFailure(path: path, cause: e),
+      'currentBranch' => GitCurrentBranchFailure(path: path, cause: e),
+      'uncommittedChanges' =>
+        GitUncommittedChangesFailure(reason: detail, path: path),
       'remoteBranchMissing' =>
         GitRemoteBranchMissingFailure(path: path, cause: e),
       'pullConflict' => GitPullConflictFailure(path: path, cause: e),

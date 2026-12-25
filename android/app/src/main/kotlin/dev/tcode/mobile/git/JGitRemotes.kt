@@ -3,6 +3,7 @@ package dev.tcode.mobile.git
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Config
 import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.storage.file.FileBasedConfig
 import org.eclipse.jgit.transport.RefSpec
@@ -191,6 +192,31 @@ object JGitRemotes {
                 .call()
         }
     }
+
+    /**
+     * Fetches from [name] and drops its tracking refs for branches that are
+     * gone there. Local branches are never touched. Returns the dropped names.
+     */
+    fun prune(
+        path: String,
+        name: String,
+        auth: Auth,
+        cancelled: () -> Boolean,
+        progress: (String, Int, Int) -> Unit,
+    ): List<String> =
+        network(path, name, auth, push = false, cancelled = cancelled) { git, credentials ->
+            git.fetch()
+                .setRemote(name)
+                .setRemoveDeletedRefs(true)
+                .setTimeout(TIMEOUT_SECONDS)
+                .setCredentialsProvider(credentials)
+                .setProgressMonitor(JGitClone.Monitor(cancelled, progress))
+                .call()
+                .trackingRefUpdates
+                .filter { it.newObjectId == ObjectId.zeroId() }
+                .map { it.localName.removePrefix(Constants.R_REMOTES) }
+                .sorted()
+        }
 
     /**
      * Pushes [local] (default: the current branch) to [remoteBranch] (default:
