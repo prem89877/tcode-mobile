@@ -12,6 +12,7 @@ lines under its own version number.
 ### Added
 - **Source Control**: staged and unstaged changes, diffs, commit,
   history, and links to branches, remotes, conflicts and the terminal.
+- Third-party notices for the Git engine (THIRD_PARTY_NOTICES.md).
 - **Open terminal**: read-only commands in the project folder, without a
   shell or Git CLI (docs/TERMINAL.md).
 - Stash (with optional untracked files), revert and cherry-pick, from Git

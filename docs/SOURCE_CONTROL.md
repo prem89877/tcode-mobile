@@ -18,6 +18,12 @@ actions stay on the branch and remote screens).
 5. Stash, edit, apply; revert and cherry-pick a commit.
 6. Turn the network off and push; the error should be readable.
 
+## Credentials
+HTTPS tokens are added under Settings, Accounts, and kept with the Android
+Keystore. Remote URLs must not contain them (GIT_ENGINE.md).
+
 ## Build and test
 `flutter pub get`, `flutter analyze`, `flutter test`,
-`flutter build apk --flavor full --debug`.
+`flutter build apk --flavor full --debug`, which writes
+`build/app/outputs/flutter-apk/app-full-debug.apk`. The device tests are
+`integration_test/git_*_test.dart`; `git_e2e_test.dart` covers whole flows.

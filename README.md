@@ -53,6 +53,10 @@ telemetry.
   JavaScript, and a console shows the output. JavaScript errors point at the
   right line of *your* file. Python scripts run on MicroPython, which is built
   into the app.
+- **Git on your phone** (not yet in a released APK). Stage, commit, diff,
+  history, branches, merge conflicts, stash, revert and cherry-pick. The
+  standard edition can also clone, fetch, pull and push over HTTPS. See
+  [Source Control](docs/SOURCE_CONTROL.md).
 - **GitHub and GitLab without git.** Download any repository by pasting its
   link. With a token you can also download private repositories and turn your
   edits into a pull request (a merge request on GitLab).
@@ -258,7 +262,9 @@ up, which is what lets a new APK install over the old one.
 
 ## Honest limits
 
-- It is not git. There is no clone, pull, merge or history. A pull request is
+- Git is the JGit library, not the Git command line: no SSH, hunk staging or
+  rebase, and repositories must be in a folder the app can open by path.
+- A pull request from a downloaded (not cloned) folder is
   made against the version you downloaded, and if the repository has moved on,
   GitHub or GitLab shows the conflicts.
 - GitLab support is gitlab.com only, without subgroups.

@@ -2,8 +2,8 @@
 
 A touch-first code editor for Android, built with Flutter. Offline and no
 telemetry. The Play build has no network at all. The `full` build reaches
-GitHub and GitLab only when the user downloads a repository or opens a pull
-request. This is the working reference for anyone changing the code. The
+a Git host only when the user downloads or clones a repository, fetches,
+pulls, pushes or opens a pull request. This is the working reference for anyone changing the code. The
 Dart package is still called `pocket_code`, the project's working name.
 
 ## Commands
@@ -328,7 +328,8 @@ rather than silently mixing two files together.
 
 `full` flavour only. The user pastes a personal access token under
 Settings → Accounts, and it is checked with `whoAmI` before it is stored in
-the Android Keystore. There is **still no git**. Everything is REST:
+the Android Keystore. Local Git is described under *Git* below. Download and
+pull requests for folders that were not cloned use REST:
 
 - **Download**: with a token, `resolveBranch` gives a SHA and the archive is
   fetched *at that SHA* through the API. That is the only route that reaches a
@@ -364,6 +365,16 @@ Rules that are easy to break:
   public GitHub and GitLab repositories produce zero spurious changes. The
   write path (commit, branch, PR/MR) is covered by fake-transport tests that
   pin the exact request sequence.
+
+## Git
+
+The engine is JGit 5.13.5 (EDL 1.0, see THIRD_PARTY_NOTICES.md) behind the
+`dev.tcode.mobile/git` channel: Kotlin in `android/.../git/`, Dart models and
+interfaces in `lib/services/git/`, screens in `lib/features/git/`. It needs a
+real directory path; SAF-only folders are refused or must be copied first
+(GIT_ENGINE.md). Network operations exist only in the `full` flavour.
+Details: GIT_ENGINE, GIT_SYNC, GIT_BRANCHES, GIT_MERGE, GIT_CONFLICTS,
+GIT_ADVANCED, GIT_HISTORY, SOURCE_CONTROL and TERMINAL (all `.md`).
 
 ## Testing traps found the hard way
 

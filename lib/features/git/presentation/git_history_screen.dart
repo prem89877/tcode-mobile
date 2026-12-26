@@ -42,9 +42,10 @@ class _GitHistoryScreenState extends ConsumerState<GitHistoryScreen> {
       _more = page.hasMore;
     } on AppFailure catch (failure) {
       _error = '${failure.message}. ${failure.hint}';
-    }
-    if (mounted) {
-      setState(() => _loading = false);
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 

@@ -87,9 +87,11 @@ class _GitSourceControlScreenState
       await action();
     } on AppFailure catch (failure) {
       _toast('${failure.message}. ${failure.hint}');
-    }
-    if (mounted) {
-      setState(() => _busy = false);
+    } finally {
+      // Any other error must not leave every button disabled.
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 
