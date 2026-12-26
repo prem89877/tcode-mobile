@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:pocket_code/features/git/presentation/git_source_control_screen.dart';
 import 'package:pocket_code/features/terminal/terminal_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/app/providers.dart';
@@ -126,6 +127,7 @@ class _EditorShellState extends ConsumerState<EditorShell>
               manageRemotes: () => runGitRemotes(context, ref),
               manageBranches: () => runGitBranches(context, ref),
               openTerminal: () => runTerminal(context, ref),
+              openSourceControl: () => runGitSourceControl(context, ref),
             ),
           ),
         );

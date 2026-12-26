@@ -51,6 +51,7 @@ class ShellCommandHooks {
     required this.manageRemotes,
     required this.manageBranches,
     this.openTerminal,
+    this.openSourceControl,
   });
 
   final Future<void> Function() openSettings;
@@ -98,6 +99,9 @@ class ShellCommandHooks {
 
   /// The integrated terminal; absent where no screen can be opened.
   final Future<void> Function()? openTerminal;
+
+  /// Changes, commit, history and the other Git screens.
+  final Future<void> Function()? openSourceControl;
 }
 
 /// Builds the catalogue.
@@ -386,6 +390,16 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
       isEnabled: () => ref.read(workspaceProvider) != null,
       handler: hooks.manageBranches,
     ),
+    if (hooks.openSourceControl case final Future<void> Function() open)
+      Command(
+        id: 'git.sourceControl',
+        title: 'Source Control',
+        description: 'Stage, commit, diff, history and sync',
+        category: CommandCategory.workspace,
+        icon: Icons.difference_outlined,
+        isEnabled: () => ref.read(workspaceProvider) != null,
+        handler: open,
+      ),
     if (hooks.openTerminal case final Future<void> Function() open)
       Command(
         id: 'terminal.open',
