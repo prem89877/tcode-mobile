@@ -50,6 +50,7 @@ class ShellCommandHooks {
     required this.initRepository,
     required this.manageRemotes,
     required this.manageBranches,
+    this.openTerminal,
   });
 
   final Future<void> Function() openSettings;
@@ -94,6 +95,9 @@ class ShellCommandHooks {
 
   /// The branches screen: switch, create, rename, delete, track.
   final Future<void> Function() manageBranches;
+
+  /// The integrated terminal; absent where no screen can be opened.
+  final Future<void> Function()? openTerminal;
 }
 
 /// Builds the catalogue.
@@ -382,6 +386,16 @@ List<Command> buildShellCommands(WidgetRef ref, ShellCommandHooks hooks) {
       isEnabled: () => ref.read(workspaceProvider) != null,
       handler: hooks.manageBranches,
     ),
+    if (hooks.openTerminal case final Future<void> Function() open)
+      Command(
+        id: 'terminal.open',
+        title: 'Open terminal',
+        description: 'Run read-only commands in this project',
+        category: CommandCategory.workspace,
+        icon: Icons.terminal,
+        isEnabled: () => ref.read(workspaceProvider) != null,
+        handler: open,
+      ),
     Command(
       id: 'file.localHistory',
       title: 'Local history',

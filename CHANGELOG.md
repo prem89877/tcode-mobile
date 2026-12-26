@@ -10,6 +10,8 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- **Open terminal**: read-only commands in the project folder, without a
+  shell or Git CLI (docs/TERMINAL.md).
 - Stash (with optional untracked files), revert and cherry-pick, from Git
   branches.
 - Resolve merge conflicts: compare base, ours and theirs, edit in the
