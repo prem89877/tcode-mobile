@@ -10,6 +10,8 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
+- Stash (with optional untracked files), revert and cherry-pick, from Git
+  branches.
 - Resolve merge conflicts: compare base, ours and theirs, edit in the
   editor, take a side, and mark files resolved.
 - **Git branches**, in the command palette: local and remote-tracking

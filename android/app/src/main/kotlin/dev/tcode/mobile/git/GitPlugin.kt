@@ -208,6 +208,26 @@ class GitPlugin(
                 null
             }
             "abortMerge" -> JGitMerge.abort(path)
+            "stashList" -> JGitAdvanced.stashList(path)
+            "stashShow" -> JGitAdvanced.stashShow(path, text(call, "id"))
+            "stashCreate" -> {
+                JGitAdvanced.stashCreate(path, call.argument<String>("message").orEmpty(),
+                    flag(call, "untracked"))
+                null
+            }
+            "stashApply" -> JGitAdvanced.stashApply(path, text(call, "id"), flag(call, "drop"))
+            "stashDrop" -> {
+                JGitAdvanced.stashDrop(path, text(call, "id"))
+                null
+            }
+            "pickableCommits" -> JGitAdvanced.commits(path)
+            "revert" -> JGitAdvanced.revert(path, text(call, "id"))
+            "cherryPick" -> JGitAdvanced.cherryPick(path, text(call, "id"))
+            "operationState" -> JGitAdvanced.state(path)
+            "abortOperation" -> {
+                JGitAdvanced.abort(path)
+                null
+            }
             "pruneRemote" -> JGitRemotes.prune(path, text(call, "name"), auth(call),
                 cancelled::get, reporter(id))
             else -> JGitRepository.commitAll(
@@ -350,6 +370,8 @@ class GitPlugin(
             "branches", "createBranch", "checkoutBranch", "trackBranch", "renameBranch",
             "deleteBranch", "setBranchUpstream", "removeBranchUpstream",
             "merge", "mergeState", "abortMerge", "conflictDetail", "acceptSide",
+            "stashList", "stashShow", "stashCreate", "stashApply", "stashDrop",
+            "pickableCommits", "revert", "cherryPick", "operationState", "abortOperation",
         )
     }
 }

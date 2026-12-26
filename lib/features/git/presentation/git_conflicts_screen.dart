@@ -94,7 +94,7 @@ class _GitConflictsScreenState extends ConsumerState<GitConflictsScreen> {
               : files.isEmpty
                   ? const Center(
                       child: Text('All conflicts are resolved. Go back to '
-                          'commit the merge.'),
+                          'finish the operation.'),
                     )
                   : ListView(
                       children: <Widget>[
@@ -331,7 +331,7 @@ class _GitConflictFileScreenState extends ConsumerState<GitConflictFileScreen> {
                     const SizedBox(height: 8),
                     _side('Base', detail.base),
                     _side('Ours (current branch)', detail.ours),
-                    _side('Theirs (merged branch)', detail.theirs),
+                    _side('Theirs (incoming change)', detail.theirs),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,

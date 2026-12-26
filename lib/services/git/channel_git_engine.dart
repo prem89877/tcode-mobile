@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/services/filesystem/cancellation.dart';
+import 'package:pocket_code/services/git/git_advanced.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_conflict.dart';
@@ -19,7 +20,8 @@ import 'package:pocket_code/services/git/git_remote.dart';
 class ChannelGitEngine
     implements GitEngine, GitCloneEngine, GitRemoteEngine, GitBranchEngine,
         GitMergeEngine,
-        GitConflictEngine {
+        GitConflictEngine,
+        GitAdvancedEngine {
   const ChannelGitEngine([
     this.channel = const MethodChannel('dev.tcode.mobile/git'),
     this.allowLocalSources = false,
@@ -419,6 +421,103 @@ class ChannelGitEngine
       String path, String file, GitConflictSide side) async {
     await _invoke('acceptSide', path,
         <String, Object?>{'file': file, 'side': side.name});
+  }
+
+  @override
+  Future<List<GitCommitEntry>> stashList(String path) async =>
+      _commits(await _invoke('stashList', path), path);
+
+  @override
+  Future<List<String>> stashFiles(String path, String id) async => _strings(
+      await _invoke('stashShow', path, <String, Object?>{'id': id}), path);
+
+  @override
+  Future<void> stashCreate(
+    String path, {
+    String message = '',
+    bool includeUntracked = false,
+  }) async {
+    await _invoke('stashCreate', path, <String, Object?>{
+      'message': message,
+      'untracked': includeUntracked,
+    });
+  }
+
+  @override
+  Future<GitApplyResult> stashApply(String path, String id,
+          {bool drop = false}) async =>
+      _applyResult(
+          await _invoke(
+              'stashApply', path, <String, Object?>{'id': id, 'drop': drop}),
+          path);
+
+  @override
+  Future<void> stashDrop(String path, String id) async {
+    await _invoke('stashDrop', path, <String, Object?>{'id': id});
+  }
+
+  @override
+  Future<List<GitCommitEntry>> pickableCommits(String path) async =>
+      _commits(await _invoke('pickableCommits', path), path);
+
+  @override
+  Future<GitApplyResult> revert(String path, String id) async => _applyResult(
+      await _invoke('revert', path, <String, Object?>{'id': id}), path);
+
+  @override
+  Future<GitApplyResult> cherryPick(String path, String id) async =>
+      _applyResult(
+          await _invoke('cherryPick', path, <String, Object?>{'id': id}), path);
+
+  @override
+  Future<GitOperationState> operationState(String path) async {
+    final Map<String, Object?> map =
+        _asMap(await _invoke('operationState', path), path);
+    return GitOperationState(
+      kind: GitOperationKind.values.asNameMap()[map['kind']] ??
+          (throw _unexpected(path)),
+      conflicts: _strings(map['conflicts'], path),
+      message: _optionalText(map, 'message', path),
+    );
+  }
+
+  @override
+  Future<void> abortOperation(String path) async {
+    await _invoke('abortOperation', path);
+  }
+
+  List<String> _strings(Object? value, String path) => value is List<Object?>
+      ? <String>[for (final Object? item in value) '$item']
+      : throw _unexpected(path);
+
+  List<GitCommitEntry> _commits(Object? value, String path) {
+    if (value is! List<Object?>) {
+      throw _unexpected(path);
+    }
+    return <GitCommitEntry>[
+      for (final Object? item in value) _commit(_asMap(item, path), path),
+    ];
+  }
+
+  GitCommitEntry _commit(Map<String, Object?> map, String path) =>
+      GitCommitEntry(
+        id: _text(map, 'id', path),
+        summary: _text(map, 'summary', path),
+        author: _text(map, 'author', path),
+        inHead: map['inHead'] == true,
+        parents: switch (map['parents']) {
+          final int parents => parents,
+          _ => 1,
+        },
+      );
+
+  GitApplyResult _applyResult(Object? value, String path) {
+    final Map<String, Object?> map = _asMap(value, path);
+    return GitApplyResult(
+      GitApplyOutcome.values.asNameMap()[map['outcome']] ??
+          (throw _unexpected(path)),
+      _strings(map['conflicts'], path),
+    );
   }
 
   GitMergeResult _mergeResult(Object? answer, String path) {

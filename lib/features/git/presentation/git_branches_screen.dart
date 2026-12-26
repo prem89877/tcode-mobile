@@ -8,6 +8,7 @@ import 'package:pocket_code/app/providers.dart';
 import 'package:pocket_code/core/errors/failures.dart';
 import 'package:pocket_code/data/models/open_tab.dart';
 import 'package:pocket_code/features/explorer/application/tree_controller.dart';
+import 'package:pocket_code/features/git/presentation/git_advanced_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_branch_dialogs.dart';
 import 'package:pocket_code/features/git/presentation/git_conflicts_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_merge_widgets.dart';
@@ -403,6 +404,20 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
     });
   }
 
+  Future<void> _openAdvanced() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GitAdvancedScreen(
+          path: widget.path,
+          rootIndex: widget.rootIndex,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _load();
+    }
+  }
+
   Future<void> _resolveConflicts() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -603,6 +618,11 @@ class _GitBranchesScreenState extends ConsumerState<GitBranchesScreen> {
       appBar: AppBar(
         title: Text('Branches: ${widget.name}'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Stash and commits',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: _busy ? null : _openAdvanced,
+          ),
           if (remotes.isNotEmpty)
             PopupMenuButton<String>(
               tooltip: 'Prune',

@@ -27,6 +27,7 @@ import 'package:pocket_code/features/accounts/application/accounts_controller.da
 import 'package:pocket_code/features/git/application/account_git_credentials.dart';
 import 'package:pocket_code/services/commands/command_registry.dart';
 import 'package:pocket_code/services/git/channel_git_engine.dart';
+import 'package:pocket_code/services/git/git_advanced.dart';
 import 'package:pocket_code/services/git/git_branch.dart';
 import 'package:pocket_code/services/git/git_clone.dart';
 import 'package:pocket_code/services/git/git_conflict.dart';
@@ -177,6 +178,10 @@ final Provider<GitMergeService> gitMergeServiceProvider =
     Provider<GitMergeService>(
   (Ref ref) => const GitMergeService(ChannelGitEngine()),
 );
+
+/// Stash, revert and cherry-pick.
+final Provider<GitAdvancedEngine> gitAdvancedEngineProvider =
+    Provider<GitAdvancedEngine>((Ref ref) => const ChannelGitEngine());
 
 /// Reads and resolves merge conflicts.
 final Provider<GitConflictEngine> gitConflictEngineProvider =

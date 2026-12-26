@@ -92,10 +92,13 @@ object JGitHistory {
         if (state != RepositoryState.SAFE && !concluding) {
             throw GitFailure("unsupported", "Committing during this operation is not supported.")
         }
-        if (!concluding && status.added.isEmpty() && status.changed.isEmpty() &&
+        if (state != RepositoryState.MERGING_RESOLVED && status.added.isEmpty() && status.changed.isEmpty() &&
             status.removed.isEmpty()
         ) {
-            throw GitFailure("nothingToCommit", "Nothing is staged.")
+            throw GitFailure(
+                "nothingToCommit",
+                if (concluding) "The change is empty. Abort instead." else "Nothing is staged.",
+            )
         }
         val name = repository.config.getString("user", null, "name")
         val email = repository.config.getString("user", null, "email")
@@ -103,9 +106,13 @@ object JGitHistory {
             throw GitFailure("missingIdentity", "Set a name and email for this repository.")
         }
         val person = PersonIdent(name, email)
+        // A finished cherry-pick keeps who wrote the change.
+        val author = repository.readCherryPickHead()?.let { id ->
+            RevWalk(repository).use { it.parseCommit(id).authorIdent }
+        } ?: person
         val commit = git.commit()
             .setMessage(message)
-            .setAuthor(person)
+            .setAuthor(author)
             .setCommitter(person)
             .setNoVerify(true)
             .setSign(false)

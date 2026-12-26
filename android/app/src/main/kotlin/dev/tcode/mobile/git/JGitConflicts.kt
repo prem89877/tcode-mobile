@@ -28,8 +28,8 @@ object JGitConflicts {
             "ours" to side(repository, stages[DirCacheEntry.STAGE_2]),
             "theirs" to side(repository, stages[DirCacheEntry.STAGE_3]),
             "workingExists" to File(repository.workTree, file).isFile,
-            // Ours and theirs mean HEAD and MERGE_HEAD only during a merge.
-            "canAccept" to isMerging(repository.repositoryState),
+            // Ours is HEAD and theirs the incoming change, except during a rebase.
+            "canAccept" to canTake(repository.repositoryState),
         )
     }
 
@@ -44,8 +44,8 @@ object JGitConflicts {
             "theirs" -> DirCacheEntry.STAGE_3 to CheckoutCommand.Stage.THEIRS
             else -> throw GitFailure("invalidArgument", "Unknown side.")
         }
-        if (!isMerging(repository.repositoryState)) {
-            throw GitFailure("unsupported", "Taking a side is only supported during a merge.")
+        if (!canTake(repository.repositoryState)) {
+            throw GitFailure("unsupported", "Taking a side is not supported during this operation.")
         }
         if (File(repository.directory, "index.lock").exists()) {
             throw GitFailure("locked", "The repository is locked.")
@@ -104,8 +104,12 @@ object JGitConflicts {
         )
     }
 
-    private fun isMerging(state: RepositoryState) =
-        state == RepositoryState.MERGING || state == RepositoryState.MERGING_RESOLVED
+    /** SAFE with unmerged paths is what a stash apply leaves. */
+    private fun canTake(state: RepositoryState) = state == RepositoryState.SAFE ||
+        state == RepositoryState.MERGING || state == RepositoryState.MERGING_RESOLVED ||
+        state == RepositoryState.CHERRY_PICKING ||
+        state == RepositoryState.CHERRY_PICKING_RESOLVED ||
+        state == RepositoryState.REVERTING || state == RepositoryState.REVERTING_RESOLVED
 
     private fun <T> open(path: String, block: (Git) -> T): T =
         JGitRepository.open(path).use { git ->
