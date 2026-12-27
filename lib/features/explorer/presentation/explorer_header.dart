@@ -7,16 +7,20 @@ import 'package:pocket_code/core/constants/sizes.dart';
 import 'package:pocket_code/core/theme/app_color_tokens.dart';
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
 
-enum _HeaderAction { collapseAll, refresh, importZip, exportProject, closeFolder }
+enum _HeaderAction { importZip, exportProject, closeFolder }
 
+/// "Files" with its actions, then the project name with the tree controls.
 class ExplorerHeader extends StatelessWidget {
   const ExplorerHeader({
     required this.title,
     required this.enabled,
-    required this.onNewFile,
-    required this.onNewFolder,
+    required this.showHidden,
+    required this.onSearch,
+    required this.onSelect,
     required this.onRefresh,
+    required this.onLocate,
     required this.onCollapseAll,
+    required this.onToggleHidden,
     required this.onCloseFolder,
     this.onImportZip,
     this.onExportProject,
@@ -24,16 +28,18 @@ class ExplorerHeader extends StatelessWidget {
     super.key,
   });
 
+  /// The project's name.
   final String title;
   final bool enabled;
-  final VoidCallback onNewFile;
-  final VoidCallback onNewFolder;
+  final bool showHidden;
+  final VoidCallback onSearch;
+  final VoidCallback onSelect;
   final VoidCallback onRefresh;
+  final VoidCallback onLocate;
   final VoidCallback onCollapseAll;
+  final VoidCallback onToggleHidden;
 
-  /// Closes the whole workspace. It lives here as well as in the app bar
-  /// because the workspace name is shown here, so this is where it is looked
-  /// for. Both routes call the same handler, which prompts about unsaved work.
+  /// Closes the whole workspace, prompting about unsaved work.
   final VoidCallback onCloseFolder;
 
   /// Imports a ZIP into the top of the project.
@@ -44,122 +50,127 @@ class ExplorerHeader extends StatelessWidget {
   /// Asked each time the menu opens. Null or false greys the item out.
   final bool Function()? canExportProject;
 
+  PopupMenuItem<_HeaderAction> _item(
+    _HeaderAction value,
+    IconData icon,
+    String label, {
+    bool enabled = true,
+  }) =>
+      PopupMenuItem<_HeaderAction>(
+        value: value,
+        enabled: enabled,
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18),
+            const SizedBox(width: 12),
+            Flexible(child: Text(label)),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
-    return Container(
-      height: AppSizes.toolbarHeight,
-      padding: const EdgeInsets.only(left: 12, right: 4),
+    final TextTheme text = Theme.of(context).textTheme;
+    return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.border)),
       ),
-      child: Row(
+      child: Column(
         children: <Widget>[
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
+          SizedBox(
+            height: AppSizes.toolbarHeight,
+            child: Row(
+              children: <Widget>[
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    'Files',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall,
+                  ),
+                ),
+                _Action(
+                  tooltip: 'Search files',
+                  icon: Icons.search,
+                  onPressed: enabled ? onSearch : null,
+                ),
+                _Action(
+                  tooltip: 'Select items',
+                  icon: Icons.checklist,
+                  onPressed: enabled ? onSelect : null,
+                ),
+                _Action(
+                  tooltip: 'Refresh',
+                  icon: Icons.refresh,
+                  onPressed: enabled ? onRefresh : null,
+                ),
+                PopupMenuButton<_HeaderAction>(
+                  tooltip: 'More',
+                  enabled: enabled,
+                  icon: const Icon(Icons.more_horiz, size: 20),
+                  onSelected: (_HeaderAction action) => switch (action) {
+                    _HeaderAction.importZip => onImportZip?.call(),
+                    _HeaderAction.exportProject => onExportProject?.call(),
+                    _HeaderAction.closeFolder => onCloseFolder(),
+                  },
+                  itemBuilder: (BuildContext context) =>
+                      <PopupMenuEntry<_HeaderAction>>[
+                    _item(
+                      _HeaderAction.importZip,
+                      Icons.unarchive_outlined,
+                      'Import ZIP',
+                    ),
+                    _item(
+                      _HeaderAction.exportProject,
+                      Icons.folder_zip_outlined,
+                      'Export Complete Project',
+                      enabled: canExportProject?.call() ?? false,
+                    ),
+                    _item(
+                      _HeaderAction.closeFolder,
+                      Icons.folder_off_outlined,
+                      'Close folder',
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          _Action(
-            tooltip: 'New file',
-            icon: Icons.note_add_outlined,
-            onPressed: enabled ? onNewFile : null,
-          ),
-          _Action(
-            tooltip: 'New folder',
-            icon: Icons.create_new_folder_outlined,
-            onPressed: enabled ? onNewFolder : null,
-          ),
-          // Only the two creation actions stay visible. On a phone the panel is
-          // 50% of the screen — about 270dp — and four icons left the workspace
-          // name ellipsised to "P…", which is worse than one extra tap.
-          PopupMenuButton<_HeaderAction>(
-            tooltip: 'More',
-            enabled: enabled,
-            icon: Icon(Icons.more_vert, size: 18, color: tokens.textSecondary),
-            padding: EdgeInsets.zero,
-            onSelected: (_HeaderAction action) => switch (action) {
-              _HeaderAction.collapseAll => onCollapseAll(),
-              _HeaderAction.refresh => onRefresh(),
-              _HeaderAction.importZip => onImportZip?.call(),
-              _HeaderAction.exportProject => onExportProject?.call(),
-              _HeaderAction.closeFolder => onCloseFolder(),
-            },
-            itemBuilder: (BuildContext context) =>
-                <PopupMenuEntry<_HeaderAction>>[
-              PopupMenuItem<_HeaderAction>(
-                value: _HeaderAction.collapseAll,
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.unfold_less, size: 16, color: tokens.textSecondary),
-                    const SizedBox(width: 10),
-                    const Text('Collapse all'),
-                  ],
+          SizedBox(
+            height: AppSizes.toolbarHeight,
+            child: Row(
+              children: <Widget>[
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(color: tokens.textMuted),
+                  ),
                 ),
-              ),
-              PopupMenuItem<_HeaderAction>(
-                value: _HeaderAction.refresh,
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.refresh, size: 16, color: tokens.textSecondary),
-                    const SizedBox(width: 10),
-                    const Text('Refresh'),
-                  ],
+                _Action(
+                  tooltip: 'Locate active file',
+                  icon: Icons.my_location,
+                  onPressed: enabled ? onLocate : null,
                 ),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<_HeaderAction>(
-                value: _HeaderAction.importZip,
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.unarchive_outlined,
-                      size: 16,
-                      color: tokens.textSecondary,
-                    ),
-                    const SizedBox(width: 10),
-                    const Flexible(child: Text('Import ZIP')),
-                  ],
+                _Action(
+                  tooltip: 'Collapse all',
+                  icon: Icons.unfold_less,
+                  onPressed: enabled ? onCollapseAll : null,
                 ),
-              ),
-              PopupMenuItem<_HeaderAction>(
-                value: _HeaderAction.exportProject,
-                enabled: canExportProject?.call() ?? false,
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.folder_zip_outlined,
-                      size: 16,
-                      color: tokens.textSecondary,
-                    ),
-                    const SizedBox(width: 10),
-                    const Flexible(child: Text('Export Complete Project')),
-                  ],
+                _Action(
+                  tooltip: showHidden
+                      ? 'Hide hidden files'
+                      : 'Show hidden files',
+                  icon: Icons.tune,
+                  color: showHidden ? tokens.accent : null,
+                  onPressed: enabled ? onToggleHidden : null,
                 ),
-              ),
-              PopupMenuItem<_HeaderAction>(
-                value: _HeaderAction.closeFolder,
-                height: AppSizes.minTouchTarget,
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.folder_off_outlined,
-                      size: 16,
-                      color: tokens.textSecondary,
-                    ),
-                    const SizedBox(width: 10),
-                    const Text('Close folder'),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -304,8 +315,7 @@ class _Action extends StatelessWidget {
       // Tooltip doubles as the semantics label, so every icon button here is
       // announced without a second string to keep in sync.
       tooltip: tooltip,
-      icon: Icon(icon, size: 18, color: onPressed == null ? null : color),
-      visualDensity: VisualDensity.compact,
+      icon: Icon(icon, size: 20, color: onPressed == null ? null : color),
       onPressed: onPressed,
     );
   }

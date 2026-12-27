@@ -203,11 +203,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('main.dart'), findsOneWidget);
 
-      // Collapse all moved into the header's overflow menu: four icons left
-      // the workspace name ellipsised to "P…" on a 50%-width phone panel.
-      await tester.tap(find.byTooltip('More'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Collapse all'));
+      await tester.tap(find.byTooltip('Collapse all'));
       await tester.pumpAndSettle();
 
       expect(find.text('main.dart'), findsNothing);
@@ -234,6 +230,33 @@ void main() {
 
       expect(closed, isTrue,
           reason: 'the shell owns closing, so the menu must call back out');
+    });
+  });
+
+  group('files tab controls', () {
+    testWidgets('has the bottom bar and the hidden files filter', (
+      WidgetTester tester,
+    ) async {
+      await pumpExplorer(tester, seededProject());
+
+      expect(find.text('New File'), findsOneWidget);
+      expect(find.text('New Folder'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Show hidden files'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hide hidden files'), findsOneWidget);
+    });
+
+    testWidgets('select items starts multi-select with nothing ticked', (
+      WidgetTester tester,
+    ) async {
+      await pumpExplorer(tester, seededProject());
+
+      await tester.tap(find.byTooltip('Select items'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 selected'), findsOneWidget);
+      expect(find.text('New File'), findsNothing);
     });
   });
 

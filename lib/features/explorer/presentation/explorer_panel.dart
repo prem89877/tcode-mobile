@@ -23,9 +23,12 @@ import 'package:pocket_code/features/explorer/presentation/explorer_actions.dart
 import 'package:pocket_code/features/explorer/presentation/explorer_header.dart';
 import 'package:pocket_code/features/explorer/presentation/explorer_menus.dart';
 import 'package:pocket_code/features/explorer/presentation/file_icons.dart';
+import 'package:pocket_code/features/explorer/presentation/files_bottom_bar.dart';
 import 'package:pocket_code/features/explorer/presentation/inline_rename_field.dart';
 import 'package:pocket_code/features/explorer/presentation/name_dialog.dart';
 import 'package:pocket_code/features/explorer/presentation/tree_row_tile.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/drawer_state.dart';
+import 'package:pocket_code/features/tabs/application/tabs_controller.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
 import 'package:pocket_code/services/clipboard/file_clipboard.dart';
 import 'package:pocket_code/services/git_host/repo_link_store.dart';
@@ -313,6 +316,38 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
     });
   }
 
+  // --- Header ---------------------------------------------------------------
+
+  /// Opens the folders above the file in the editor and scrolls to it.
+  Future<void> _locateActive() async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final tab = ref.read(tabsProvider).active;
+    if (tab == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('No file is open.')));
+      return;
+    }
+    final TreeController tree = ref.read(treeProvider.notifier);
+    await tree.reveal(tab.rootIndex, tab.node.id);
+    if (!mounted) {
+      return;
+    }
+    final int index = tree.indexOfFile(tab.node.id);
+    if (index < 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('The file is hidden from the tree.')),
+      );
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(
+          (index * AppSizes.treeRowHeight)
+              .clamp(0.0, _scroll.position.maxScrollExtent),
+        );
+      }
+    });
+  }
+
   // --- Drag and drop --------------------------------------------------------
 
   /// Moves [dragged] into [target], reusing the same machinery as cut+paste so
@@ -363,8 +398,21 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
             ExplorerHeader(
               title: workspace?.displayName ?? 'No folder open',
               enabled: workspace != null,
-              onNewFile: () => _create(folder: false),
-              onNewFolder: () => _create(folder: true),
+              showHidden: settings.showHiddenFiles,
+              onSearch: () => ref
+                  .read(drawerTabProvider.notifier)
+                  .select(DrawerTab.search),
+              onSelect: () => setState(() {
+                _selectionMode = true;
+                _checked.clear();
+              }),
+              onLocate: () => unawaited(_locateActive()),
+              onToggleHidden: () => unawaited(
+                ref.read(settingsProvider.notifier).update(
+                      (AppSettings s) =>
+                          s.copyWith(showHiddenFiles: !s.showHiddenFiles),
+                    ),
+              ),
               onRefresh: () => ref.read(treeProvider.notifier).refresh(),
               onCollapseAll: ref.read(treeProvider.notifier).collapseAll,
               onCloseFolder: widget.onCloseFolder,
@@ -395,6 +443,13 @@ class _ExplorerPanelState extends ConsumerState<ExplorerPanel> {
                   )
                 : _tree(tree, settings, tokens),
           ),
+          if (!_selectionMode)
+            FilesBottomBar(
+              onNewFile:
+                  workspace == null ? null : () => _create(folder: false),
+              onNewFolder:
+                  workspace == null ? null : () => _create(folder: true),
+            ),
         ],
       ),
     );

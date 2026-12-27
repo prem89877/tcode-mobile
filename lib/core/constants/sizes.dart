@@ -15,7 +15,7 @@ abstract final class AppSizes {
   static const double explorerPhoneWidthFraction = 0.85;
 
   /// Docked sidebar drag limits on large screens.
-  static const double sidebarMinWidth = 200;
+  static const double sidebarMinWidth = 240;
   static const double sidebarMaxWidthFraction = 0.5;
 
   /// Opacity the scrim animates to when the explorer is fully open.
@@ -27,7 +27,7 @@ abstract final class AppSizes {
 
   /// Every tree row is exactly this tall, which is what lets the tree use a
   /// fixed itemExtent and stay fast with 10,000 entries.
-  static const double treeRowHeight = 40;
+  static const double treeRowHeight = 48;
 
   /// Horizontal inset added per nesting level in the tree.
   static const double treeIndentPerLevel = 12;

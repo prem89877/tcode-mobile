@@ -100,21 +100,22 @@ class TreeRowTile extends StatelessWidget {
                 children: <Widget>[
                   _IndentGuides(depth: row.depth, color: tokens.indentGuide),
                   SizedBox(
-                    width: 20,
+                    width: 24,
                     child: selectionMode
                         ? _RowCheckbox(
                             checked: isChecked,
                             onChanged: onCheckChanged,
                           )
-                        : _Chevron(
-                            visible: isFolder,
-                            expanded: row.isExpanded,
-                            loading: row.isLoading,
-                            color: tokens.textMuted,
-                          ),
+                        : isFolder
+                            ? _Chevron(
+                                visible: true,
+                                expanded: row.isExpanded,
+                                loading: row.isLoading,
+                                color: tokens.textMuted,
+                              )
+                            : Icon(icon.icon, size: 18, color: icon.color),
                   ),
-                  Icon(icon.icon, size: 16, color: icon.color),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Tooltip(
                       // The full name, for rows the ellipsis truncates.
