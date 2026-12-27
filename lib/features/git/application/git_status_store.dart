@@ -3,6 +3,9 @@
 /// It rescans when a file is saved, when the explorer changes or sees a change
 /// in a folder, and after its own index operations. Typing never causes a scan.
 /// Scans are debounced, never overlap, and run off the UI thread.
+///
+/// With auto-stage on, each scan also stages changed and new files. Conflicted
+/// files and files the user unstaged by hand are left alone.
 library;
 
 import 'dart:async';
@@ -31,11 +34,15 @@ class GitStatusStore extends ValueNotifier<GitStatusState> {
     this._engine,
     this.workTree, {
     this.delay = const Duration(milliseconds: 400),
+    this.heldBack,
   }) : super(const GitStatusState());
 
   final GitEngine _engine;
   final String workTree;
   final Duration delay;
+
+  /// Paths the user unstaged by hand. Auto-stage is on when this is given.
+  final Set<String>? heldBack;
 
   Timer? _timer;
   Future<void>? _running;
@@ -70,15 +77,36 @@ class GitStatusStore extends ValueNotifier<GitStatusState> {
       do {
         _again = false;
         _emit(GitStatusState(status: value.status, isLoading: true));
+        GitStatus? status = value.status;
         try {
-          _emit(GitStatusState(status: await _engine.status(workTree)));
+          status = await _engine.status(workTree);
+          status = await _autoStage(status);
+          _emit(GitStatusState(status: status));
         } on AppFailure catch (failure) {
-          _emit(GitStatusState(status: value.status, failure: failure));
+          // The scan may have worked even when staging did not.
+          _emit(GitStatusState(status: status, failure: failure));
         }
       } while (_again && !_disposed);
     } finally {
       _running = null;
     }
+  }
+
+  Future<GitStatus> _autoStage(GitStatus status) async {
+    final Set<String>? held = heldBack;
+    if (held == null || _disposed) {
+      return status;
+    }
+    final List<String> paths = <String>[
+      for (final GitFileChange c in status.entries)
+        if (c.unstaged != null && !c.isConflicted && !held.contains(c.path))
+          c.path,
+    ];
+    if (paths.isEmpty) {
+      return status;
+    }
+    await _engine.stage(workTree, paths);
+    return _engine.status(workTree);
   }
 
   void _emit(GitStatusState next) {
@@ -87,21 +115,38 @@ class GitStatusStore extends ValueNotifier<GitStatusState> {
     }
   }
 
-  Future<void> stage(GitFileChange change) =>
-      _mutate(() => _engine.stage(workTree, <String>[change.path]));
+  /// A rename covers two paths.
+  List<String> _paths(GitFileChange change) => <String>[
+        change.path,
+        if (change.staged == GitChangeType.renamed && change.oldPath != null)
+          change.oldPath!,
+      ];
+
+  Future<void> stage(GitFileChange change) {
+    heldBack?.removeAll(_paths(change));
+    return _mutate(() => _engine.stage(workTree, <String>[change.path]));
+  }
 
   /// A rename is unstaged on both sides.
-  Future<void> unstage(GitFileChange change) => _mutate(
-        () => _engine.unstage(workTree, <String>[
-          change.path,
-          if (change.staged == GitChangeType.renamed && change.oldPath != null)
-            change.oldPath!,
-        ]),
-      );
+  Future<void> unstage(GitFileChange change) {
+    heldBack?.addAll(_paths(change));
+    return _mutate(() => _engine.unstage(workTree, _paths(change)));
+  }
 
-  Future<void> stageAll() => _mutate(() => _engine.stageAll(workTree));
+  Future<void> stageAll() {
+    heldBack?.clear();
+    return _mutate(() => _engine.stageAll(workTree));
+  }
 
-  Future<void> unstageAll() => _mutate(() => _engine.unstageAll(workTree));
+  Future<void> unstageAll() {
+    for (final GitFileChange c
+        in value.status?.entries ?? const <GitFileChange>[]) {
+      if (c.staged != null) {
+        heldBack?.addAll(_paths(c));
+      }
+    }
+    return _mutate(() => _engine.unstageAll(workTree));
+  }
 
   Future<void> _mutate(Future<void> Function() operation) async {
     try {
@@ -133,11 +178,20 @@ bool savedFilesChanged(TabsState previous, TabsState next) {
   });
 }
 
+/// Hand-unstaged paths per repository. Not auto-disposed: they are remembered
+/// until the app restarts.
+final gitHeldBackProvider = Provider.family<Set<String>, String>(
+  (Ref ref, String workTree) => <String>{},
+);
+
 /// Lives only while something watches it, so nothing is scanned otherwise.
 final gitStatusProvider = Provider.autoDispose.family<GitStatusStore, String>(
   (Ref ref, String workTree) {
-    final GitStatusStore store =
-        GitStatusStore(ref.watch(gitEngineProvider), workTree);
+    final GitStatusStore store = GitStatusStore(
+      ref.watch(gitEngineProvider),
+      workTree,
+      heldBack: ref.watch(gitHeldBackProvider(workTree)),
+    );
     final ValueNotifier<int> revision = ref.watch(worktreeRevisionProvider);
     revision.addListener(store.invalidate);
     ref.listen<TabsState>(tabsProvider, (TabsState? previous, TabsState next) {

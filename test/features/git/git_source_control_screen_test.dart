@@ -85,7 +85,8 @@ void main() {
 
     await t.tap(find.byTooltip('Stage'));
     await t.pumpAndSettle();
-    expect(engine.calls, <String>['stage work.txt']);
+    // The fake keeps the file unstaged: opening, the tap and the rescan stage it.
+    expect(engine.calls, List<String>.filled(3, 'stage work.txt'));
 
     await t.enterText(find.byType(TextField), ' msg ');
     await t.pump();
