@@ -8,6 +8,7 @@ import 'package:pocket_code/features/git/application/git_status_store.dart';
 import 'package:pocket_code/features/git/presentation/git_advanced_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_branches_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_remotes_screen.dart';
+import 'package:pocket_code/features/git/presentation/source_control/checkout_commit_flow.dart';
 import 'package:pocket_code/features/git/presentation/source_control/git_flows.dart';
 import 'package:pocket_code/features/terminal/terminal_screen.dart';
 
@@ -110,6 +111,10 @@ Future<void> showRepositorySheet(
             () => open(branches),
           ),
           item(Icons.inventory_2_outlined, 'Stash', () => open(advanced)),
+          item(Icons.commit, 'Checkout Commit', () async {
+            await checkoutCommitFlow(context, ref, target);
+            await store.refresh();
+          }),
           if (onProposeChanges != null)
             item(
               Icons.merge_type,

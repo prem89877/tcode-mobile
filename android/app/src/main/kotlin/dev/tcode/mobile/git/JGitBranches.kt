@@ -119,6 +119,26 @@ object JGitBranches {
         }
     }
 
+    /** Detaches HEAD at the commit [id]; the same safety rules as a branch switch. */
+    fun checkoutCommit(path: String, id: String, keep: Boolean) = open(path) { git ->
+        val repository = git.repository
+        val target = commit(repository, id)
+        requireSafeSwitch(git, target, keep)
+        // Commits made on a detached HEAD would otherwise become unreachable.
+        if (JGitRemotes.currentBranch(repository) == null) {
+            repository.resolve(Constants.HEAD)?.let { backup(repository, it) }
+        }
+        val command = git.checkout().setName(target.name)
+        try {
+            command.call()
+        } catch (e: CheckoutConflictException) {
+            throw GitFailure("dirtyWorktree", "Local files would be overwritten.")
+        }
+        if (command.result.status == CheckoutResult.Status.CONFLICTS) {
+            throw GitFailure("dirtyWorktree", "Local files would be overwritten.")
+        }
+    }
+
     /** Creates [name] from the tracking ref [remoteRef] and tracks it. */
     fun track(path: String, remoteRef: String, name: String, checkout: Boolean, keep: Boolean) =
         open(path) { git ->

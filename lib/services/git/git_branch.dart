@@ -105,6 +105,11 @@ abstract interface class GitBranchEngine {
   Future<void> checkoutBranch(String path, String name,
       {bool keepChanges = false});
 
+  /// Detaches HEAD at the commit [id] (a full id), with the same safety rules
+  /// as [checkoutBranch].
+  Future<void> checkoutCommit(String path, String id,
+      {bool keepChanges = false});
+
   /// Creates the local branch [name] tracking [remoteRef] (`origin/topic`).
   Future<void> trackBranch(String path, String remoteRef, String name,
       {bool checkout = true, bool keepChanges = false});
@@ -188,6 +193,10 @@ class GitBranchService {
 
   Future<void> checkout(String path, String name, {bool keepChanges = false}) =>
       _engine.checkoutBranch(path, name, keepChanges: keepChanges);
+
+  Future<void> checkoutCommit(String path, String id,
+          {bool keepChanges = false}) =>
+      _engine.checkoutCommit(path, id, keepChanges: keepChanges);
 
   Future<void> track(String path, String remoteRef, String name,
       {bool checkout = true, bool keepChanges = false}) {

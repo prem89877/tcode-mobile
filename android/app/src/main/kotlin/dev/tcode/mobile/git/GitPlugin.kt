@@ -176,6 +176,10 @@ class GitPlugin(
                 JGitBranches.checkout(path, text(call, "name"), flag(call, "keep"))
                 null
             }
+            "checkoutCommit" -> {
+                JGitBranches.checkoutCommit(path, text(call, "commit"), flag(call, "keep"))
+                null
+            }
             "trackBranch" -> {
                 JGitBranches.track(path, text(call, "remoteRef"), text(call, "name"),
                     flag(call, "checkout"), flag(call, "keep"))
@@ -367,7 +371,7 @@ class GitPlugin(
             "init", "discover", "status", "commitAll", "stage", "unstage", "stageAll", "unstageAll", "remotes", "addRemote",
             "setRemoteUrl", "renameRemote", "removeRemote", "setUpstream", "setPushDefault",
             "getIdentity", "setIdentity", "commit", "diff", "log", "show", "resetPreview", "reset",
-            "branches", "createBranch", "checkoutBranch", "trackBranch", "renameBranch",
+            "branches", "createBranch", "checkoutBranch", "checkoutCommit", "trackBranch", "renameBranch",
             "deleteBranch", "setBranchUpstream", "removeBranchUpstream",
             "merge", "mergeState", "abortMerge", "conflictDetail", "acceptSide",
             "stashList", "stashShow", "stashCreate", "stashApply", "stashDrop",

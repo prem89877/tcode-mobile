@@ -280,6 +280,13 @@ class ChannelGitEngine
   }
 
   @override
+  Future<void> checkoutCommit(String path, String id,
+      {bool keepChanges = false}) async {
+    await _invoke('checkoutCommit', path,
+        <String, Object?>{'commit': id, 'keep': keepChanges});
+  }
+
+  @override
   Future<void> trackBranch(String path, String remoteRef, String name,
       {bool checkout = true, bool keepChanges = false}) async {
     await _invoke('trackBranch', path, <String, Object?>{

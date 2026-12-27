@@ -60,6 +60,24 @@ void main() {
     expect((await service.list(repo)).local.single.name, 'main');
   });
 
+  testWidgets('checking out a commit detaches HEAD safely', (_) async {
+    final String first = (await branch('main')).id;
+    await commit(repo, 'second');
+
+    File('$repo/second').writeAsStringSync('edited\n');
+    await expectLater(service.checkoutCommit(repo, first),
+        throwsA(isA<GitDirtyWorktreeFailure>()));
+    expect(read('second'), 'edited\n');
+
+    File('$repo/second').writeAsStringSync('second\n');
+    await service.checkoutCommit(repo, first);
+    expect(File('$repo/second').existsSync(), isFalse);
+    expect((await service.list(repo)).current, isNull);
+
+    await service.checkout(repo, 'main');
+    expect(read('second'), 'second\n');
+  });
+
   testWidgets('invalid and taken names are refused', (_) async {
     for (final String name in <String>['a..b', 'x.lock', 'a b', '-x', 'HEAD']) {
       await expectLater(engine.createBranch(repo, name),
