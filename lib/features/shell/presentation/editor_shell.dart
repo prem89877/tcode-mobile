@@ -43,6 +43,11 @@ import 'package:pocket_code/features/search/presentation/search_panel.dart';
 import 'package:pocket_code/features/settings/presentation/settings_screen.dart';
 import 'package:pocket_code/features/shell/presentation/breadcrumbs.dart';
 import 'package:pocket_code/features/shell/presentation/close_prompt.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/account_tab.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/drawer_state.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/projects_tab.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/side_drawer.dart';
+import 'package:pocket_code/features/shell/presentation/drawer/source_control_entry.dart';
 import 'package:pocket_code/features/shell/presentation/explorer_scaffold.dart';
 import 'package:pocket_code/features/shell/presentation/shell_editor_actions.dart';
 import 'package:pocket_code/features/shell/presentation/shell_repo_actions.dart';
@@ -80,6 +85,11 @@ class _EditorShellState extends ConsumerState<EditorShell>
   final ExplorerPanelController panel = ExplorerPanelController();
 
   bool _dockedOpened = false;
+
+  SearchScope? _searchScope;
+
+  /// Bumped by each new search request, so the search tab starts over.
+  int _searchRequest = 0;
 
   /// Delay before history housekeeping runs. Long enough to be well clear of
   /// the first frames and any session restore, which matter more than tidying.
@@ -192,8 +202,8 @@ class _EditorShellState extends ConsumerState<EditorShell>
   FileSystemProvider _providerFor(int rootIndex) =>
       ref.read(workspaceProvider)!.roots[rootIndex].provider;
 
-  /// Opens the workspace search screen.
-  Future<void> _searchWorkspace() => _openSearch();
+  /// Opens the search tab of the drawer.
+  Future<void> _searchWorkspace() async => _openSearch();
 
   /// "Find in Folder…" from the explorer: the same search, confined to
   /// [folder].
@@ -202,51 +212,87 @@ class _EditorShellState extends ConsumerState<EditorShell>
     if (root == null) {
       return;
     }
-    final SearchScope scope = SearchScope(
-      rootIndex: rootIndex,
-      folderId: folder.id,
-      // Walked, never split: a SAF id is a percent-encoded URI.
-      relativePath: relativePathIn(
-        root.provider,
-        root.root.rootId,
-        folder.id,
-        fallback: folder.name,
+    _openSearch(
+      scope: SearchScope(
+        rootIndex: rootIndex,
+        folderId: folder.id,
+        // Walked, never split: a SAF id is a percent-encoded URI.
+        relativePath: relativePathIn(
+          root.provider,
+          root.root.rootId,
+          folder.id,
+          fallback: folder.name,
+        ),
+        name: folder.name,
       ),
-      name: folder.name,
     );
-    // The search screen covers everything anyway; leaving the drawer open
-    // underneath would greet the user with it on the way back.
-    panel.close();
-    await _openSearch(scope: scope);
   }
 
-  Future<void> _openSearch({SearchScope? scope}) async {
+  void _openSearch({SearchScope? scope}) {
     if (ref.read(workspaceProvider) == null) {
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SearchPanel(
-          initialScope: scope,
-          onSearch: (SearchQuery query, SearchScope? scope) async =>
-              const WorkspaceSearch().run(
-            index: await _indexWorkspace(scope: scope),
-            query: query,
-            providerFor: _providerFor,
-          ),
-          onReplaceAll: _replaceAcrossWorkspace,
-          onOpenHit: _openSearchHit,
-        ),
+    setState(() {
+      _searchScope = scope;
+      _searchRequest++;
+    });
+    ref.read(drawerTabProvider.notifier).select(DrawerTab.search);
+    panel.open();
+  }
+
+  Widget _searchTab(WidgetRef watcher) {
+    final String roots = watcher
+            .watch(workspaceProvider)
+            ?.roots
+            .map((LiveRoot r) => r.root.rootId)
+            .join('|') ??
+        '';
+    return SearchPanel(
+      key: ValueKey<String>('$_searchRequest|$roots'),
+      embedded: true,
+      initialScope: _searchScope,
+      onScopeCleared: () => _searchScope = null,
+      onSearch: (SearchQuery query, SearchScope? scope) async =>
+          const WorkspaceSearch().run(
+        index: await _indexWorkspace(scope: scope),
+        query: query,
+        providerFor: _providerFor,
       ),
+      onReplaceAll: _replaceAcrossWorkspace,
+      onOpenHit: _openSearchHit,
     );
+  }
+
+  Widget _drawerPage(DrawerTab drawerTab) {
+    return switch (drawerTab) {
+      DrawerTab.projects => ProjectsTab(onCloseFolder: _closeWorkspace),
+      DrawerTab.files => ExplorerPanel(
+          onOpenFile: _openFile,
+          onCloseFolder: _closeWorkspace,
+          onFindInFolder: _findInFolder,
+          onProposeChanges: (FolderNode folder, int rootIndex) =>
+              proposeChanges(folder.id, folder.name, rootIndex),
+        ),
+      DrawerTab.search => Consumer(
+          builder: (BuildContext context, WidgetRef watcher, Widget? child) =>
+              _searchTab(watcher),
+        ),
+      DrawerTab.sourceControl => SourceControlEntry(
+          onOpen: () => runGitSourceControl(context, ref),
+        ),
+      DrawerTab.account => AccountTab(onSettings: _openSettings),
+    };
   }
 
   /// Opens the file a result came from and lands on the match.
   Future<void> _openSearchHit(FileMatches group, SearchMatch match) async {
-    Navigator.of(context).pop();
     await _openFile(group.file.node, group.file.rootIndex);
     if (!mounted) {
       return;
+    }
+    // On a phone the drawer would hide the match.
+    if (MediaQuery.sizeOf(context).width < AppSizes.tabletBreakpoint) {
+      panel.close();
     }
     final OpenTab? tab = ref.read(tabsProvider).active;
     if (tab != null) {
@@ -530,13 +576,7 @@ class _EditorShellState extends ConsumerState<EditorShell>
           ),
           body: ExplorerScaffold(
             controller: panel,
-            panel: ExplorerPanel(
-              onOpenFile: _openFile,
-              onCloseFolder: _closeWorkspace,
-              onFindInFolder: _findInFolder,
-              onProposeChanges: (FolderNode folder, int rootIndex) =>
-                  proposeChanges(folder.id, folder.name, rootIndex),
-            ),
+            panel: SideDrawer(pageBuilder: _drawerPage),
             body: Column(
               children: <Widget>[
                 TabStrip(
@@ -546,7 +586,12 @@ class _EditorShellState extends ConsumerState<EditorShell>
                 if (tab != null)
                   Breadcrumbs(
                     segments: _breadcrumbSegments(tab),
-                    onTapSegment: (int _) => panel.open(),
+                    onTapSegment: (int _) {
+                      ref
+                          .read(drawerTabProvider.notifier)
+                          .select(DrawerTab.files);
+                      panel.open();
+                    },
                   ),
                 Expanded(child: EditorPane(onRerun: runDocument)),
                 if (tab != null &&

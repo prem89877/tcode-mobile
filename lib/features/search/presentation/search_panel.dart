@@ -27,6 +27,8 @@ class SearchPanel extends StatefulWidget {
     required this.onReplaceAll,
     required this.onOpenHit,
     this.initialScope,
+    this.embedded = false,
+    this.onScopeCleared,
     super.key,
   });
 
@@ -45,6 +47,11 @@ class SearchPanel extends StatefulWidget {
   final SearchScope? initialScope;
 
   final SearchHitCallback onOpenHit;
+
+  /// Drawn inside the drawer, with a compact header instead of an app bar.
+  final bool embedded;
+
+  final VoidCallback? onScopeCleared;
 
   @override
   State<SearchPanel> createState() => _SearchPanelState();
@@ -155,20 +162,30 @@ class _SearchPanelState extends State<SearchPanel> {
   Widget build(BuildContext context) {
     final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: AppBar(
-        title: Text(_scope == null ? 'Search in workspace' : 'Find in folder'),
-        actions: <Widget>[
-          IconButton(
-            tooltip: _showReplace ? 'Hide replace' : 'Show replace',
-            icon: Icon(_showReplace ? Icons.find_in_page : Icons.find_replace),
-            onPressed: () => setState(() => _showReplace = !_showReplace),
-          ),
-        ],
-      ),
-      body: Column(
+    final String title =
+        _scope == null ? 'Search in workspace' : 'Find in folder';
+    final Widget replaceToggle = IconButton(
+      tooltip: _showReplace ? 'Hide replace' : 'Show replace',
+      icon: Icon(_showReplace ? Icons.find_in_page : Icons.find_replace),
+      onPressed: () => setState(() => _showReplace = !_showReplace),
+    );
+    final Widget content = Column(
         children: <Widget>[
+          if (widget.embedded)
+            Padding(
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  replaceToggle,
+                ],
+              ),
+            ),
           SearchInputs(
             pattern: _pattern,
             replacement: _replacement,
@@ -196,13 +213,21 @@ class _SearchPanelState extends State<SearchPanel> {
           if (_running) const LinearProgressIndicator(minHeight: 2),
           Expanded(child: _body(tokens)),
         ],
-      ),
+    );
+    if (widget.embedded) {
+      return content;
+    }
+    return Scaffold(
+      backgroundColor: tokens.background,
+      appBar: AppBar(title: Text(title), actions: <Widget>[replaceToggle]),
+      body: content,
     );
   }
 
   /// Drops the folder scope and, if a query is already there, searches again
   /// so the results on screen always match the chip.
   Future<void> _widenScope() async {
+    widget.onScopeCleared?.call();
     setState(() {
       _scope = null;
       _results = null;

@@ -46,14 +46,26 @@ class AccountsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
+    return Scaffold(
+      backgroundColor: tokens.background,
+      appBar: AppBar(title: const Text('Accounts')),
+      body: const AccountsBody(),
+    );
+  }
+}
+
+/// The accounts list, shared by [AccountsScreen] and the drawer.
+class AccountsBody extends ConsumerWidget {
+  const AccountsBody({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
     final AccountsState state = ref.watch(accountsProvider);
     final TextStyle? muted =
         Theme.of(context).textTheme.bodySmall?.copyWith(color: tokens.textMuted);
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: AppBar(title: const Text('Accounts')),
-      body: ListView(
+    return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: <Widget>[
           Text(
@@ -74,7 +86,6 @@ class AccountsScreen extends ConsumerWidget {
               const SizedBox(height: 12),
             ],
         ],
-      ),
     );
   }
 }

@@ -12,7 +12,7 @@ abstract final class AppSizes {
 
   /// Fraction of screen width the explorer overlay covers on a phone.
   /// Specified exactly by the brief.
-  static const double explorerPhoneWidthFraction = 0.5;
+  static const double explorerPhoneWidthFraction = 0.85;
 
   /// Docked sidebar drag limits on large screens.
   static const double sidebarMinWidth = 200;

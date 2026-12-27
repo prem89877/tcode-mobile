@@ -40,7 +40,14 @@ String relativeTime(DateTime then, {DateTime? now}) {
 }
 
 class RecentWorkspaceList extends ConsumerStatefulWidget {
-  const RecentWorkspaceList({required this.onOpened, super.key});
+  const RecentWorkspaceList({
+    required this.onOpened,
+    this.beforeOpen,
+    super.key,
+  });
+
+  /// Returns false to keep the current workspace.
+  final bool Function()? beforeOpen;
 
   /// Called after a workspace is adopted, so the screen can leave.
   final VoidCallback onOpened;
@@ -67,7 +74,7 @@ class _RecentWorkspaceListState extends ConsumerState<RecentWorkspaceList> {
   }
 
   Future<void> _open(RecentWorkspace entry) async {
-    if (entry.roots.isEmpty) {
+    if (entry.roots.isEmpty || !(widget.beforeOpen?.call() ?? true)) {
       return;
     }
     final WorkspaceRoot root = entry.roots.first;

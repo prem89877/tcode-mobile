@@ -2,7 +2,7 @@
 ///
 /// Two modes, chosen by width:
 ///
-/// * **Phone (< 840dp)** — the panel overlays the editor, covering exactly 50%
+/// * **Phone (< 840dp)** — the panel overlays the editor, covering 85%
 ///   of the width, with a scrim over the rest. It deliberately does NOT push or
 ///   resize the editor: reflowing a code view mid-animation is expensive and
 ///   makes the text visibly reflow while sliding.
@@ -183,7 +183,7 @@ class _ExplorerScaffoldState extends State<ExplorerScaffold>
             }
             return Stack(
               children: <Widget>[
-                // Scrim over the uncovered half.
+                // Scrim over the uncovered strip.
                 Positioned.fill(
                   child: IgnorePointer(
                     ignoring: t < 0.1,
