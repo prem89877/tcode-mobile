@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/app/providers.dart';
 import 'package:pocket_code/core/errors/failures.dart';
+import 'package:pocket_code/features/accounts/application/accounts_controller.dart';
 import 'package:pocket_code/features/git/application/git_status_store.dart';
 import 'package:pocket_code/features/git/presentation/git_conflicts_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_diff_view.dart';
@@ -29,7 +30,9 @@ class SourceControlTab extends ConsumerWidget {
     final OpenWorkspace? open = ref.watch(workspaceProvider);
     final int rootIndex = ref.watch(tabsProvider).active?.rootIndex ?? 0;
     final LiveRoot? root = open?.rootAt(rootIndex);
-    final VoidCallback? propose = root == null || onProposeChanges == null
+    final bool online = ref.watch(httpTransportProvider).isAvailable;
+    final VoidCallback? propose =
+        !online || root == null || onProposeChanges == null
         ? null
         : () => onProposeChanges!(root, rootIndex);
     if (root == null) {
@@ -37,14 +40,18 @@ class SourceControlTab extends ConsumerWidget {
     }
     return switch (resolveGitWorktree(root.root)) {
       DirectWorktree(:final String path) => RepositoryView(
-          key: ValueKey<String>(path),
-          target: (path: path, name: root.root.name, rootIndex: rootIndex),
-          onProposeChanges: propose,
-        ),
-      CopyRequiredWorktree(:final String reason) =>
-        _NoRepository(message: reason, onProposeChanges: propose),
-      UnavailableWorktree(:final String reason) =>
-        _NoRepository(message: reason, onProposeChanges: propose),
+        key: ValueKey<String>(path),
+        target: (path: path, name: root.root.name, rootIndex: rootIndex),
+        onProposeChanges: propose,
+      ),
+      CopyRequiredWorktree(:final String reason) => _NoRepository(
+        message: reason,
+        onProposeChanges: propose,
+      ),
+      UnavailableWorktree(:final String reason) => _NoRepository(
+        message: reason,
+        onProposeChanges: propose,
+      ),
     };
   }
 }
@@ -57,26 +64,27 @@ class _NoRepository extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: <Widget>[
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: () => runGitInit(context, ref),
-            child: const Text('Initialize Repository'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => runGitClone(context, ref),
-            child: const Text('Clone Repository'),
-          ),
-          if (onProposeChanges != null)
-            TextButton(
-              onPressed: onProposeChanges,
-              child: const Text('Create Pull/Merge Request'),
-            ),
-        ],
-      );
+    padding: const EdgeInsets.all(16),
+    children: <Widget>[
+      Text(message, textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      FilledButton(
+        onPressed: () => runGitInit(context, ref),
+        child: const Text('Initialize Repository'),
+      ),
+      const SizedBox(height: 8),
+      if (ref.watch(httpTransportProvider).isAvailable)
+        OutlinedButton(
+          onPressed: () => runGitClone(context, ref),
+          child: const Text('Clone Repository'),
+        ),
+      if (onProposeChanges != null)
+        TextButton(
+          onPressed: onProposeChanges,
+          child: const Text('Create Pull/Merge Request'),
+        ),
+    ],
+  );
 }
 
 class RepositoryView extends ConsumerStatefulWidget {
@@ -134,17 +142,18 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
   }
 
   void _sheet(GitStatusStore store) => showRepositorySheet(
-        context,
-        ref,
-        target: widget.target,
-        store: store,
-        onProposeChanges: widget.onProposeChanges,
-      );
+    context,
+    ref,
+    target: widget.target,
+    store: store,
+    onProposeChanges: widget.onProposeChanges,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final GitStatusStore store =
-        ref.watch(gitStatusProvider(widget.target.path));
+    final GitStatusStore store = ref.watch(
+      gitStatusProvider(widget.target.path),
+    );
     return ValueListenableBuilder<GitStatusState>(
       valueListenable: store,
       builder: (BuildContext context, GitStatusState state, _) {
@@ -194,46 +203,46 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
   }
 
   Widget _header(GitStatusStore store) => Row(
-        children: <Widget>[
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              'Repository',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Search changes',
-            icon: const Icon(Icons.search),
-            onPressed: () => setState(() {
-              _searching = !_searching;
-              _filter = '';
-            }),
-          ),
-          IconButton(
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: store.refresh,
-          ),
-          IconButton(
-            tooltip: 'Repository actions',
-            icon: const Icon(Icons.more_horiz),
-            onPressed: () => _sheet(store),
-          ),
-        ],
-      );
+    children: <Widget>[
+      const SizedBox(width: 16),
+      Expanded(
+        child: Text(
+          'Repository',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Search changes',
+        icon: const Icon(Icons.search),
+        onPressed: () => setState(() {
+          _searching = !_searching;
+          _filter = '';
+        }),
+      ),
+      IconButton(
+        tooltip: 'Refresh',
+        icon: const Icon(Icons.refresh),
+        onPressed: store.refresh,
+      ),
+      IconButton(
+        tooltip: 'Repository actions',
+        icon: const Icon(Icons.more_horiz),
+        onPressed: () => _sheet(store),
+      ),
+    ],
+  );
 
   Widget _tabs(GitStatusStore store, GitStatus status) {
     Widget tab(String label, bool history) => TextButton(
-          onPressed: () => setState(() => _history = history),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            foregroundColor: _history == history
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          child: Text(label),
-        );
+      onPressed: () => setState(() => _history = history),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: _history == history
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      child: Text(label),
+    );
     return Row(
       children: <Widget>[
         const SizedBox(width: 4),
@@ -246,10 +255,7 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
               padding: const EdgeInsets.only(right: 8),
               child: ActionChip(
                 avatar: const Icon(Icons.call_split, size: 16),
-                label: Text(
-                  status.branch,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                label: Text(status.branch, overflow: TextOverflow.ellipsis),
                 onPressed: () => _sheet(store),
               ),
             ),
@@ -285,7 +291,8 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
         ),
       );
     }
-    final bool canCommit = !_busy &&
+    final bool canCommit =
+        !_busy &&
         staged.isNotEmpty &&
         conflicts.isEmpty &&
         _message.text.trim().isNotEmpty;
@@ -335,16 +342,16 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
           child: FilledButton(
             onPressed: canCommit
                 ? () => _run(() async {
-                      if (await commitStaged(
-                        context,
-                        ref,
-                        widget.target,
-                        _message.text,
-                      )) {
-                        _message.clear();
-                        await store.refresh();
-                      }
-                    })
+                    if (await commitStaged(
+                      context,
+                      ref,
+                      widget.target,
+                      _message.text,
+                    )) {
+                      _message.clear();
+                      await store.refresh();
+                    }
+                  })
                 : null,
             child: const Text('Commit'),
           ),
@@ -399,8 +406,8 @@ class _RepositoryViewState extends ConsumerState<RepositoryView> {
         onPressed: _busy
             ? null
             : () => _run(
-                  () => staged ? store.unstage(change) : store.stage(change),
-                ),
+                () => staged ? store.unstage(change) : store.stage(change),
+              ),
       ),
     );
   }

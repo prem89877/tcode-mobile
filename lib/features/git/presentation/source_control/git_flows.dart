@@ -104,7 +104,8 @@ Future<void> commitAll(
     return;
   }
   String message = '';
-  final bool ok = await showDialog<bool>(
+  final bool ok =
+      await showDialog<bool>(
         context: context,
         builder: (BuildContext context) => AlertDialog(
           title: const Text('Commit all changes'),
@@ -174,7 +175,8 @@ Future<void> runGitSync(
   if (!context.mounted) {
     return;
   }
-  final String? remote = list.upstream ??
+  final String? remote =
+      list.upstream ??
       (sync == GitSync.push ? list.defaultPush : list.defaultFetch);
   if (remote == null) {
     gitToast(context, 'Add a remote or pick an upstream under Provider.');
@@ -192,13 +194,13 @@ Future<void> runGitSync(
     cancelOnDispose: true,
     action: (ProgressCallback onProgress, CancellationToken token) async {
       void progress(GitCloneProgress p) => onProgress(
-            FileOperationProgress(
-              completed: p.completed,
-              total: p.total,
-              currentPath: target.name,
-              stage: p.task,
-            ),
-          );
+        FileOperationProgress(
+          completed: p.completed,
+          total: p.total,
+          currentPath: target.name,
+          stage: p.task,
+        ),
+      );
       try {
         switch (sync) {
           case GitSync.fetch:
@@ -228,8 +230,9 @@ Future<void> runGitSync(
               cancellation: token,
               onProgress: progress,
             );
-            final String note =
-                result.upstreamFailed ? ' The upstream was not saved.' : '';
+            final String note = result.upstreamFailed
+                ? ' The upstream was not saved.'
+                : '';
             return result.upToDate
                 ? '$remote/${result.branch} is already up to date.$note'
                 : 'Pushed to $remote/${result.branch}.$note';
@@ -295,7 +298,8 @@ Future<void> revertAll(
     gitToast(context, 'Nothing to revert. New files are always kept.');
     return;
   }
-  final bool ok = await showDialog<bool>(
+  final bool ok =
+      await showDialog<bool>(
         context: context,
         builder: (BuildContext context) => AlertDialog(
           title: Text('Revert ${affected.length} file(s)?'),
@@ -332,8 +336,10 @@ Future<void> revertAll(
   final GitHistoryEngine history = ref.read(gitHistoryEngineProvider);
   try {
     await ref.read(gitEngineProvider).unstageAll(target.path);
-    final GitResetPreview preview =
-        await history.resetPreview(target.path, 'HEAD');
+    final GitResetPreview preview = await history.resetPreview(
+      target.path,
+      'HEAD',
+    );
     await history.reset(
       target.path,
       'HEAD',
@@ -367,37 +373,34 @@ class _IdentityDialogState extends State<_IdentityDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Who is committing?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              decoration: const InputDecoration(labelText: 'Name'),
-              onChanged: (String v) => _name = v.trim(),
-            ),
-            TextField(
-              decoration: const InputDecoration(labelText: 'Email'),
-              keyboardType: TextInputType.emailAddress,
-              onChanged: (String v) => _email = v.trim(),
-            ),
-          ],
+    title: const Text('Who is committing?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        TextField(
+          decoration: const InputDecoration(labelText: 'Name'),
+          onChanged: (String v) => _name = v.trim(),
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              if (_name.isNotEmpty && _email.isNotEmpty) {
-                Navigator.pop(
-                  context,
-                  GitIdentity(name: _name, email: _email),
-                );
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      );
+        TextField(
+          decoration: const InputDecoration(labelText: 'Email'),
+          keyboardType: TextInputType.emailAddress,
+          onChanged: (String v) => _email = v.trim(),
+        ),
+      ],
+    ),
+    actions: <Widget>[
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () {
+          if (_name.isNotEmpty && _email.isNotEmpty) {
+            Navigator.pop(context, GitIdentity(name: _name, email: _email));
+          }
+        },
+        child: const Text('Save'),
+      ),
+    ],
+  );
 }

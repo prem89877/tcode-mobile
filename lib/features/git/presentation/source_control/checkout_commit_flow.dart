@@ -17,15 +17,18 @@ Future<void> checkoutCommitFlow(
   WidgetRef ref,
   GitTarget target,
 ) async {
-  final bool unsaved = ref.read(tabsProvider).tabs.any(
-      (OpenTab tab) => tab.rootIndex == target.rootIndex && tab.isDirty);
+  final bool unsaved = ref
+      .read(tabsProvider)
+      .tabs
+      .any((OpenTab tab) => tab.rootIndex == target.rootIndex && tab.isDirty);
   if (unsaved) {
     gitToast(context, 'Save or close unsaved files before switching.');
     return;
   }
   try {
-    final GitLogPage page =
-        await ref.read(gitHistoryEngineProvider).log(target.path, skip: 0);
+    final GitLogPage page = await ref
+        .read(gitHistoryEngineProvider)
+        .log(target.path);
     if (!context.mounted) {
       return;
     }

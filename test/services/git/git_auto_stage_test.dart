@@ -13,20 +13,20 @@ void main() {
     calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (MethodCall call) async {
-      calls.add(call);
-      if (call.method != 'status') {
-        return null;
-      }
-      return <Object?, Object?>{
-        'branch': 'main',
-        'entries': <Object?>[
-          <Object?, Object?>{'path': 'a.txt', 'unstaged': 'modified'},
-          <Object?, Object?>{'path': 'b.txt', 'unstaged': 'untracked'},
-          <Object?, Object?>{'path': 'c.txt', 'conflict': 'BOTH_MODIFIED'},
-          <Object?, Object?>{'path': 'd.txt', 'staged': 'modified'},
-        ],
-      };
-    });
+          calls.add(call);
+          if (call.method != 'status') {
+            return null;
+          }
+          return <Object?, Object?>{
+            'branch': 'main',
+            'entries': <Object?>[
+              <Object?, Object?>{'path': 'a.txt', 'unstaged': 'modified'},
+              <Object?, Object?>{'path': 'b.txt', 'unstaged': 'untracked'},
+              <Object?, Object?>{'path': 'c.txt', 'conflict': 'BOTH_MODIFIED'},
+              <Object?, Object?>{'path': 'd.txt', 'staged': 'modified'},
+            ],
+          };
+        });
   });
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -34,10 +34,9 @@ void main() {
   });
 
   List<Object?> stagedFiles() => <Object?>[
-        for (final MethodCall c in calls)
-          if (c.method == 'stage')
-            (c.arguments as Map<Object?, Object?>)['files'],
-      ];
+    for (final MethodCall c in calls)
+      if (c.method == 'stage') (c.arguments as Map<Object?, Object?>)['files'],
+  ];
 
   GitStatusStore store(Set<String>? held) {
     final GitStatusStore s = GitStatusStore(

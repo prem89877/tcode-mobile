@@ -1,7 +1,7 @@
 # Stash, revert, cherry-pick and reset
 
 Code: `JGitAdvanced.kt`, `lib/services/git/git_advanced.dart`,
-`git_advanced_screen.dart`. Entry: **Git branches → Stash and commits**.
+`git_advanced_screen.dart`. Entry: **Source Control → repository sheet → Stash** or **Advanced**.
 Conflicts use the workflow in [GIT_CONFLICTS.md](GIT_CONFLICTS.md).
 
 ## Status

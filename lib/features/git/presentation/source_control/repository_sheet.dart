@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pocket_code/features/accounts/application/accounts_controller.dart';
 import 'package:pocket_code/features/accounts/presentation/accounts_screen.dart';
 import 'package:pocket_code/features/git/application/git_status_store.dart';
 import 'package:pocket_code/features/git/presentation/git_advanced_screen.dart';
@@ -21,19 +22,18 @@ Future<void> showRepositorySheet(
 }) async {
   final String branch = store.value.status?.branch ?? 'Detached HEAD';
   final NavigatorState navigator = Navigator.of(context);
+  final bool online = ref.read(httpTransportProvider).isAvailable;
 
   // The sheet returns the chosen action; it runs with the tab's context.
-  final Future<void> Function()? action =
-      await showModalBottomSheet<Future<void> Function()>(
+  final Future<void> Function()?
+  action = await showModalBottomSheet<Future<void> Function()>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (BuildContext sheet) {
       void choose(Future<void> Function() run) => Navigator.pop(sheet, run);
       Future<void> open(Widget screen) async {
-        await navigator.push(
-          MaterialPageRoute<void>(builder: (_) => screen),
-        );
+        await navigator.push(MaterialPageRoute<void>(builder: (_) => screen));
         await store.refresh();
       }
 
@@ -64,12 +64,11 @@ Future<void> showRepositorySheet(
         String label,
         Future<void> Function() run, {
         Color? color,
-      }) =>
-          ListTile(
-            leading: Icon(icon, color: color),
-            title: Text(label, style: TextStyle(color: color)),
-            onTap: () => choose(run),
-          );
+      }) => ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(label, style: TextStyle(color: color)),
+        onTap: () => choose(run),
+      );
 
       final Widget branches = GitBranchesScreen(
         path: target.path,
@@ -99,9 +98,15 @@ Future<void> showRepositorySheet(
                 'Commit All',
                 () => commitAll(context, ref, target, store),
               ),
-              quick(Icons.sync, 'Fetch', () => sync(GitSync.fetch)),
-              quick(Icons.download_outlined, 'Pull', () => sync(GitSync.pull)),
-              quick(Icons.upload_outlined, 'Push', () => sync(GitSync.push)),
+              if (online) ...<Widget>[
+                quick(Icons.sync, 'Fetch', () => sync(GitSync.fetch)),
+                quick(
+                  Icons.download_outlined,
+                  'Pull',
+                  () => sync(GitSync.pull),
+                ),
+                quick(Icons.upload_outlined, 'Push', () => sync(GitSync.push)),
+              ],
             ],
           ),
           const Divider(height: 1),

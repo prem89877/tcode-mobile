@@ -34,7 +34,6 @@ import 'package:pocket_code/features/explorer/presentation/explorer_panel.dart';
 import 'package:pocket_code/features/git/presentation/git_branches_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_project_actions.dart';
 import 'package:pocket_code/features/git/presentation/git_remotes_screen.dart';
-import 'package:pocket_code/features/git/presentation/git_source_control_screen.dart';
 import 'package:pocket_code/features/git/presentation/source_control/source_control_tab.dart';
 import 'package:pocket_code/features/history/application/history_controller.dart';
 import 'package:pocket_code/features/runner/application/run_session.dart';
@@ -137,7 +136,12 @@ class _EditorShellState extends ConsumerState<EditorShell>
               manageRemotes: () => runGitRemotes(context, ref),
               manageBranches: () => runGitBranches(context, ref),
               openTerminal: () => runTerminal(context, ref),
-              openSourceControl: () => runGitSourceControl(context, ref),
+              openSourceControl: () async {
+                ref
+                    .read(drawerTabProvider.notifier)
+                    .select(DrawerTab.sourceControl);
+                panel.open();
+              },
             ),
           ),
         );

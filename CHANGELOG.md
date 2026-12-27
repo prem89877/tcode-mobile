@@ -10,8 +10,9 @@ lines under its own version number.
 ## [Unreleased]
 
 ### Added
-- **Source Control**: staged and unstaged changes, diffs, commit,
-  history, and links to branches, remotes, conflicts and the terminal.
+- **Source Control** tab in a new side drawer (Projects, Files, Search, Source
+  Control, Account): automatic staging, commit, history, and one repository
+  sheet with sync, branches, stash, Checkout Commit and Revert All.
 - Third-party notices for the Git engine (THIRD_PARTY_NOTICES.md).
 - **Open terminal**: read-only commands in the project folder, without a
   shell or Git CLI (docs/TERMINAL.md).

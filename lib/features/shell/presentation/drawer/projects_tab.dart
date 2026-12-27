@@ -53,8 +53,7 @@ class ProjectsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bool canPick = ref.watch(canPickFolderProvider);
-    final bool online =
-        !kIsWeb && ref.watch(httpTransportProvider).isAvailable;
+    final bool online = !kIsWeb && ref.watch(httpTransportProvider).isAvailable;
     final TabsController tabs = ref.read(tabsProvider.notifier);
 
     return ListView(

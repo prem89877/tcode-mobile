@@ -22,16 +22,17 @@ class _SideDrawerState extends ConsumerState<SideDrawer> {
   final Set<DrawerTab> _visited = <DrawerTab>{};
 
   static (IconData, String) _describe(DrawerTab tab) => switch (tab) {
-        DrawerTab.projects => (Icons.near_me_outlined, 'Projects'),
-        DrawerTab.files => (Icons.folder_outlined, 'Files'),
-        DrawerTab.search => (Icons.search, 'Search'),
-        DrawerTab.sourceControl => (Icons.call_split, 'Source Control'),
-        DrawerTab.account => (Icons.account_circle_outlined, 'Account'),
-      };
+    DrawerTab.projects => (Icons.near_me_outlined, 'Projects'),
+    DrawerTab.files => (Icons.folder_outlined, 'Files'),
+    DrawerTab.search => (Icons.search, 'Search'),
+    DrawerTab.sourceControl => (Icons.call_split, 'Source Control'),
+    DrawerTab.account => (Icons.account_circle_outlined, 'Account'),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
+    final AppColorTokens tokens = Theme.of(context)
+        .extension<AppColorTokens>()!;
     final DrawerTab active = ref.watch(drawerTabProvider);
     _visited.add(active);
 

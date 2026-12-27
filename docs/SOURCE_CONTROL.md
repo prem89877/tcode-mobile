@@ -1,14 +1,24 @@
 # Source Control
 
-Command palette: **Source Control**. It uses the JGit engine (GIT_ENGINE.md,
-which also covers the license and storage limits).
+Side drawer, **Source Control** tab (also in the command palette). It uses the
+JGit engine (GIT_ENGINE.md, which also covers the license and storage limits).
 
-Stage or unstage files (one or all), open a diff, commit, browse history, and
-reach branches (pull, push, stash, revert, cherry-pick), remotes (fetch),
-conflicts and the terminal (TERMINAL.md).
+The tab has **Changes** and **History**. Changed and new files are staged
+automatically; conflicted files and files you unstaged by hand are left alone
+until the app restarts.
 
-Not included: hunk staging, and progress or cancel on this screen (network
-actions stay on the branch and remote screens).
+The **...** button or the branch chip opens the repository sheet: Commit All,
+Fetch, Pull, Push, Branches & Merge, Stash, Checkout Commit, Create Pull/Merge
+Request, Git Credentials, Provider (remotes), Advanced, Terminal and Revert All.
+Fetch, Pull, Push and pull requests are absent where the build has no network.
+The explorer long-press menu still offers a pull request for a downloaded
+folder inside the workspace, or for any folder of a multi-folder workspace:
+Source Control only covers the folder of the active file.
+
+**Checkout Commit** detaches HEAD. **Revert All** puts tracked files back to the
+last commit and keeps new files.
+
+Not included: hunk staging.
 
 ## Manual Android check
 1. Open a repository, edit and save a file; it appears under Changes.

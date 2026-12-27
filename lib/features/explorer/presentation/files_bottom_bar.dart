@@ -26,7 +26,8 @@ class FilesBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppColorTokens tokens = Theme.of(context).extension<AppColorTokens>()!;
+    final AppColorTokens tokens = Theme.of(context)
+        .extension<AppColorTokens>()!;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: tokens.border)),
