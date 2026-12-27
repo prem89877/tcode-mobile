@@ -9,8 +9,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:pocket_code/features/git/presentation/git_source_control_screen.dart';
-import 'package:pocket_code/features/terminal/terminal_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pocket_code/app/providers.dart';
 import 'package:pocket_code/core/constants/app_info.dart';
@@ -36,6 +34,8 @@ import 'package:pocket_code/features/explorer/presentation/explorer_panel.dart';
 import 'package:pocket_code/features/git/presentation/git_branches_screen.dart';
 import 'package:pocket_code/features/git/presentation/git_project_actions.dart';
 import 'package:pocket_code/features/git/presentation/git_remotes_screen.dart';
+import 'package:pocket_code/features/git/presentation/git_source_control_screen.dart';
+import 'package:pocket_code/features/git/presentation/source_control/source_control_tab.dart';
 import 'package:pocket_code/features/history/application/history_controller.dart';
 import 'package:pocket_code/features/runner/application/run_session.dart';
 import 'package:pocket_code/features/runner/presentation/run_pane.dart';
@@ -47,7 +47,6 @@ import 'package:pocket_code/features/shell/presentation/drawer/account_tab.dart'
 import 'package:pocket_code/features/shell/presentation/drawer/drawer_state.dart';
 import 'package:pocket_code/features/shell/presentation/drawer/projects_tab.dart';
 import 'package:pocket_code/features/shell/presentation/drawer/side_drawer.dart';
-import 'package:pocket_code/features/shell/presentation/drawer/source_control_entry.dart';
 import 'package:pocket_code/features/shell/presentation/explorer_scaffold.dart';
 import 'package:pocket_code/features/shell/presentation/shell_editor_actions.dart';
 import 'package:pocket_code/features/shell/presentation/shell_repo_actions.dart';
@@ -56,6 +55,7 @@ import 'package:pocket_code/features/shell/presentation/top_bar.dart';
 import 'package:pocket_code/features/tabs/application/tabs_controller.dart';
 import 'package:pocket_code/features/tabs/application/tabs_state.dart';
 import 'package:pocket_code/features/tabs/presentation/tab_strip.dart';
+import 'package:pocket_code/features/terminal/terminal_screen.dart';
 import 'package:pocket_code/features/workspace/application/session_controller.dart';
 import 'package:pocket_code/features/workspace/application/workspace_controller.dart';
 import 'package:pocket_code/features/workspace/presentation/project_export_action.dart';
@@ -277,8 +277,12 @@ class _EditorShellState extends ConsumerState<EditorShell>
           builder: (BuildContext context, WidgetRef watcher, Widget? child) =>
               _searchTab(watcher),
         ),
-      DrawerTab.sourceControl => SourceControlEntry(
-          onOpen: () => runGitSourceControl(context, ref),
+      DrawerTab.sourceControl => SourceControlTab(
+          onProposeChanges: (LiveRoot root, int rootIndex) => proposeChanges(
+            root.root.rootId,
+            root.root.name,
+            rootIndex,
+          ),
         ),
       DrawerTab.account => AccountTab(onSettings: _openSettings),
     };

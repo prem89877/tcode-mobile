@@ -7,8 +7,15 @@ import 'package:pocket_code/services/git/git_history.dart';
 
 /// Commits on the current branch, newest first. Tap one for its changes.
 class GitHistoryScreen extends ConsumerStatefulWidget {
-  const GitHistoryScreen({required this.path, super.key});
+  const GitHistoryScreen({
+    required this.path,
+    this.embedded = false,
+    super.key,
+  });
   final String path;
+
+  /// Only the list, for showing inside the Source Control tab.
+  final bool embedded;
 
   @override
   ConsumerState<GitHistoryScreen> createState() => _GitHistoryScreenState();
@@ -62,9 +69,8 @@ class _GitHistoryScreenState extends ConsumerState<GitHistoryScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('History')),
-    body: ListView(
+  Widget build(BuildContext context) {
+    final Widget list = ListView(
       children: <Widget>[
         for (final GitCommitInfo c in _commits)
           ListTile(
@@ -84,6 +90,12 @@ class _GitHistoryScreenState extends ConsumerState<GitHistoryScreen> {
         else if (_commits.isEmpty)
           const ListTile(title: Text('No commits yet.')),
       ],
-    ),
-  );
+    );
+    return widget.embedded
+        ? list
+        : Scaffold(
+            appBar: AppBar(title: const Text('History')),
+            body: list,
+          );
+  }
 }
